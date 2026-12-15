@@ -59,10 +59,16 @@ int ConfigGetInt(const std::wstring& key, int fallback) {
 }
 
 bool ConfigSet(const std::wstring& key, const std::wstring& value) {
-    ConfigCache& cache = Cache();
+    ConfigCache&       cache = Cache();
+    const std::wstring name  = ToLower(key);
+    {
+        std::lock_guard lock(cache.mu);
+        const auto      it = cache.entries.find(name);
+        if (it == cache.entries.end() ? value.empty() : it->second == value) return true;
+    }
     if (!GlobalConfigSet(std::wstring(kSection) + key, value).ok()) return false;
     std::lock_guard lock(cache.mu);
-    cache.entries[ToLower(key)] = value;
+    cache.entries[name] = value;
     return true;
 }
 

@@ -2,11 +2,35 @@
 
 #include <windows.h>
 
+#include "util/UniqueHandle.hpp"
+
 #include <algorithm>
 #include <string>
 #include <string_view>
 
 namespace git_tools {
+
+struct KernelHandleTraits {
+    using Handle = HANDLE;
+    static Handle Invalid() noexcept { return nullptr; }
+    static void   Close(Handle handle) noexcept { CloseHandle(handle); }
+};
+
+struct FileHandleTraits {
+    using Handle = HANDLE;
+    static Handle Invalid() noexcept { return INVALID_HANDLE_VALUE; }
+    static void   Close(Handle handle) noexcept { CloseHandle(handle); }
+};
+
+struct RegKeyTraits {
+    using Handle = HKEY;
+    static Handle Invalid() noexcept { return nullptr; }
+    static void   Close(Handle key) noexcept { RegCloseKey(key); }
+};
+
+using UniqueKernelHandle = UniqueHandle<KernelHandleTraits>;
+using UniqueFileHandle   = UniqueHandle<FileHandleTraits>;
+using UniqueRegKey       = UniqueHandle<RegKeyTraits>;
 
 inline bool WriteAll(HANDLE h, std::string_view data) {
     for (size_t offset = 0; offset < data.size();) {

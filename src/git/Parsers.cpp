@@ -116,6 +116,16 @@ CommitDetails ParseCommitDetails(std::string_view output) {
     return details;
 }
 
+RepoPaths ParseRepoPaths(std::string_view output) {
+    RepoPaths    paths;
+    const size_t newline = output.find('\n');
+    paths.gitDir         = Utf8ToWide(TrimRight(output.substr(0, newline)));
+    if (newline != std::string_view::npos) {
+        paths.workTree = Utf8ToWide(TrimRight(output.substr(newline + 1)));
+    }
+    return paths;
+}
+
 std::map<std::wstring, std::wstring> ParseConfigSection(std::string_view  output,
                                                         std::wstring_view section) {
     std::map<std::wstring, std::wstring> entries;

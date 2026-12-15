@@ -20,6 +20,13 @@ int           ParseLineCount(std::string_view field);
 CommitStat    ParseShortStat(std::string_view line);
 CommitDetails ParseCommitDetails(std::string_view output);
 
+struct RepoPaths {
+    std::wstring gitDir;
+    std::wstring workTree;
+};
+
+RepoPaths ParseRepoPaths(std::string_view output);
+
 std::map<std::wstring, std::wstring> ParseConfigSection(std::string_view  output,
                                                         std::wstring_view section);
 

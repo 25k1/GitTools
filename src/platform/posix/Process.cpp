@@ -1,11 +1,12 @@
 #include "git/Process.hpp"
 
+#include "platform/StdioPump.hpp"
 #include "platform/posix/Fd.hpp"
 
 #include <csignal>
+#include <spawn.h>
 
 #include <string>
-#include <thread>
 #include <vector>
 
 namespace git_tools {
@@ -19,6 +20,27 @@ void IgnoreBrokenPipes() {
     }();
     (void)ignored;
 }
+
+class SpawnSetup {
+public:
+    SpawnSetup() {
+        posix_spawn_file_actions_init(&actions_);
+        posix_spawnattr_init(&attributes_);
+    }
+    ~SpawnSetup() {
+        posix_spawn_file_actions_destroy(&actions_);
+        posix_spawnattr_destroy(&attributes_);
+    }
+    SpawnSetup(const SpawnSetup&)            = delete;
+    SpawnSetup& operator=(const SpawnSetup&) = delete;
+
+    posix_spawn_file_actions_t* actions() { return &actions_; }
+    posix_spawnattr_t*          attributes() { return &attributes_; }
+
+private:
+    posix_spawn_file_actions_t actions_;
+    posix_spawnattr_t          attributes_;
+};
 
 int ExitCodeOf(int status) {
     if (WIFEXITED(status)) return WEXITSTATUS(status);
@@ -44,41 +66,38 @@ ProcessResult RunProcess(const std::wstring&              executable,
     const std::string dir = WideToUtf8(cwd);
 
     const bool capture = stdio == StdioMode::Capture;
-    Pipe       inPipe, outPipe, errPipe, execPipe;
-    if ((capture && (!outPipe.Open() || !errPipe.Open() || (input && !inPipe.Open()))) ||
-        !execPipe.Open()) {
+    Pipe       inPipe, outPipe, errPipe;
+    if (capture && (!outPipe.Open() || !errPipe.Open() || (input && !inPipe.Open()))) {
         result.errorMessage = L"failed to create pipes: " + ErrorText(errno);
         return result;
     }
 
-    const pid_t pid = fork();
-    if (pid < 0) {
-        result.errorMessage = L"fork failed: " + ErrorText(errno);
-        return result;
-    }
-    if (pid == 0) {
-        std::signal(SIGPIPE, SIG_DFL);
-        if (capture) {
-            setpgid(0, 0);
-            const int in = input ? inPipe.readEnd.fd : open("/dev/null", O_RDONLY);
-            dup2(in, 0);
-            dup2(outPipe.writeEnd.fd, 1);
-            dup2(errPipe.writeEnd.fd, 2);
+    SpawnSetup spawn;
+    sigset_t   defaults;
+    sigemptyset(&defaults);
+    sigaddset(&defaults, SIGPIPE);
+    posix_spawnattr_setsigdefault(spawn.attributes(), &defaults);
+    short flags = POSIX_SPAWN_SETSIGDEF;
+    if (!dir.empty()) posix_spawn_file_actions_addchdir_np(spawn.actions(), dir.c_str());
+    if (capture) {
+        flags |= POSIX_SPAWN_SETPGROUP;
+        posix_spawnattr_setpgroup(spawn.attributes(), 0);
+        if (input) {
+            posix_spawn_file_actions_adddup2(spawn.actions(), inPipe.readEnd.Get(), 0);
+        } else {
+            posix_spawn_file_actions_addopen(spawn.actions(), 0, "/dev/null", O_RDONLY,
+                                             0);
         }
-        if (!dir.empty() && chdir(dir.c_str()) != 0) {
-            ReportExecFailure(execPipe.writeEnd.fd);
-        }
-        execvp(argv.file(), argv.get());
-        ReportExecFailure(execPipe.writeEnd.fd);
+        posix_spawn_file_actions_adddup2(spawn.actions(), outPipe.writeEnd.Get(), 1);
+        posix_spawn_file_actions_adddup2(spawn.actions(), errPipe.writeEnd.Get(), 2);
     }
+    posix_spawnattr_setflags(spawn.attributes(), flags);
 
-    if (capture) setpgid(pid, pid);
-    execPipe.writeEnd.Close();
-    int execError = 0;
-    if (ReadExecFailure(execPipe.readEnd.fd, execError)) {
-        WaitChild(pid);
-        result.errorMessage = L"failed to start " + executable + L": " +
-                              ErrorText(execError);
+    pid_t     pid   = 0;
+    const int error = posix_spawnp(&pid, argv.file(), spawn.actions(), spawn.attributes(),
+                                   argv.get(), environ);
+    if (error != 0) {
+        result.errorMessage = L"failed to start " + executable + L": " + ErrorText(error);
         return result;
     }
     result.started = true;
@@ -86,22 +105,12 @@ ProcessResult RunProcess(const std::wstring&              executable,
     if (cancel && !cancel->Attach(pid)) KillProcess(pid);
 
     if (capture) {
-        outPipe.writeEnd.Close();
-        errPipe.writeEnd.Close();
-        inPipe.readEnd.Close();
-
-        std::thread tIn;
-        if (input) {
-            tIn = std::thread([&] {
-                WriteAll(inPipe.writeEnd.fd, *input);
-                inPipe.writeEnd.Close();
-            });
-        }
-        std::thread tErr(
-            [&] { ReadAll(errPipe.readEnd.fd, CollectOutput(result.stderrText)); });
-        ReadAll(outPipe.readEnd.fd, CollectOutput(result.stdoutText, onStdout));
-        tErr.join();
-        if (tIn.joinable()) tIn.join();
+        outPipe.writeEnd.Reset();
+        errPipe.writeEnd.Reset();
+        inPipe.readEnd.Reset();
+        ParentPipes parent{std::move(inPipe.writeEnd), std::move(outPipe.readEnd),
+                           std::move(errPipe.readEnd)};
+        PumpStdio(parent, input, result, onStdout);
     }
 
     siginfo_t info{};

@@ -7,6 +7,7 @@ add_executable(gittools_tests
     ParserTests.cpp
     ProcessTests.cpp
     TextTests.cpp
+    UniqueHandleTests.cpp
 )
 gittools_configure_target(gittools_tests)
 target_include_directories(gittools_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
