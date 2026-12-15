@@ -1,8 +1,10 @@
 #pragma once
 
 #include "util/Encoding.hpp"
+#include "util/UniqueHandle.hpp"
 
 #include <cerrno>
+#include <cstdio>
 #include <cstring>
 #include <fcntl.h>
 #include <sys/wait.h>
@@ -14,26 +16,30 @@
 
 namespace git_tools {
 
-struct Fd {
-    int fd = -1;
-
-    ~Fd() { Close(); }
-
-    void Close() {
-        if (fd >= 0) close(fd);
-        fd = -1;
-    }
+struct FdTraits {
+    using Handle = int;
+    static Handle Invalid() noexcept { return -1; }
+    static void   Close(Handle fd) noexcept { close(fd); }
 };
 
+struct FileTraits {
+    using Handle = std::FILE*;
+    static Handle Invalid() noexcept { return nullptr; }
+    static void   Close(Handle file) noexcept { std::fclose(file); }
+};
+
+using UniqueFd   = UniqueHandle<FdTraits>;
+using UniqueFile = UniqueHandle<FileTraits>;
+
 struct Pipe {
-    Fd readEnd;
-    Fd writeEnd;
+    UniqueFd readEnd;
+    UniqueFd writeEnd;
 
     bool Open() {
         int fds[2];
         if (pipe2(fds, O_CLOEXEC) != 0) return false;
-        readEnd.fd  = fds[0];
-        writeEnd.fd = fds[1];
+        readEnd.Reset(fds[0]);
+        writeEnd.Reset(fds[1]);
         return true;
     }
 };

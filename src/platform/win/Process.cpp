@@ -1,37 +1,28 @@
 #include "git/Process.hpp"
 
+#include "platform/StdioPump.hpp"
 #include "platform/win/CommandLine.hpp"
 #include "platform/win/Handles.hpp"
 
-#include <thread>
 #include <vector>
 
 namespace git_tools {
 
 namespace {
 
-void CloseOwned(HANDLE& h) {
-    if (h) CloseHandle(h);
-    h = nullptr;
-}
+constexpr DWORD kPipeBufferSize = 1 << 16;
 
-struct PipePair {
-    HANDLE readEnd  = nullptr;
-    HANDLE writeEnd = nullptr;
-    ~PipePair() {
-        CloseOwned(readEnd);
-        CloseOwned(writeEnd);
-    }
-};
-
-bool CreateInheritablePipe(PipePair& p, bool childReads = false) {
+bool CreateChildPipe(PipeHandle& parentEnd, UniqueKernelHandle& childEnd,
+                     bool childReads) {
     SECURITY_ATTRIBUTES sa{};
     sa.nLength        = sizeof(sa);
     sa.bInheritHandle = TRUE;
-    if (!CreatePipe(&p.readEnd, &p.writeEnd, &sa, 0)) return false;
-    HANDLE parentEnd = childReads ? p.writeEnd : p.readEnd;
-    if (!SetHandleInformation(parentEnd, HANDLE_FLAG_INHERIT, 0)) return false;
-    return true;
+    HANDLE readEnd    = nullptr;
+    HANDLE writeEnd   = nullptr;
+    if (!CreatePipe(&readEnd, &writeEnd, &sa, kPipeBufferSize)) return false;
+    parentEnd.Reset(childReads ? writeEnd : readEnd);
+    childEnd.Reset(childReads ? readEnd : writeEnd);
+    return SetHandleInformation(parentEnd.Get(), HANDLE_FLAG_INHERIT, 0) != 0;
 }
 
 struct InheritList {
@@ -75,21 +66,24 @@ ProcessResult RunProcess(const std::wstring&              executable,
                          const OutputSink& onStdout, const std::string* input) {
     ProcessResult result;
 
-    PipePair stdinPipe, stdoutPipe, stderrPipe;
-    HANDLE   childStdin  = nullptr;
-    HANDLE   childStdout = nullptr;
-    HANDLE   childStderr = nullptr;
+    const bool         capture = stdio == StdioMode::Capture;
+    ParentPipes        parent;
+    UniqueKernelHandle stdinEnd, stdoutEnd, stderrEnd;
+    HANDLE             childStdin  = nullptr;
+    HANDLE             childStdout = nullptr;
+    HANDLE             childStderr = nullptr;
 
-    if (stdio == StdioMode::Capture) {
-        if (!CreateInheritablePipe(stdoutPipe) || !CreateInheritablePipe(stderrPipe) ||
-            (input && !CreateInheritablePipe(stdinPipe, true))) {
+    if (capture) {
+        if (!CreateChildPipe(parent.fromStdout, stdoutEnd, false) ||
+            !CreateChildPipe(parent.fromStderr, stderrEnd, false) ||
+            (input && !CreateChildPipe(parent.toStdin, stdinEnd, true))) {
             result.errorMessage = L"failed to create pipes: " +
                                   FormatLastError(GetLastError());
             return result;
         }
-        childStdin  = stdinPipe.readEnd;
-        childStdout = stdoutPipe.writeEnd;
-        childStderr = stderrPipe.writeEnd;
+        childStdin  = stdinEnd.Get();
+        childStdout = stdoutEnd.Get();
+        childStderr = stderrEnd.Get();
     } else {
         childStdin  = GetStdHandle(STD_INPUT_HANDLE);
         childStdout = GetStdHandle(STD_OUTPUT_HANDLE);
@@ -111,7 +105,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
 
     DWORD       flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED;
     InheritList inherit;
-    if (stdio == StdioMode::Capture) {
+    if (capture) {
         flags |= CREATE_NO_WINDOW;
         if (inherit.Init(childStdin, childStdout, childStderr)) {
             si.cb               = sizeof(six);
@@ -128,52 +122,31 @@ ProcessResult RunProcess(const std::wstring&              executable,
         return result;
     }
     result.started = true;
+    const UniqueKernelHandle process(pi.hProcess);
+    const UniqueKernelHandle thread(pi.hThread);
 
-    HANDLE job = CreateJobObjectW(nullptr, nullptr);
-    if (job && !AssignProcessToJobObject(job, pi.hProcess)) CloseOwned(job);
-    ResumeThread(pi.hThread);
+    UniqueKernelHandle job(CreateJobObjectW(nullptr, nullptr));
+    if (job && !AssignProcessToJobObject(job.Get(), process.Get())) job.Reset();
+    ResumeThread(thread.Get());
 
-    const HANDLE tree = job ? job : pi.hProcess;
+    const HANDLE tree = job ? job.Get() : process.Get();
     if (cancel && !cancel->Attach(reinterpret_cast<ProcessId>(tree))) {
         KillProcess(reinterpret_cast<ProcessId>(tree));
     }
 
-    if (stdio == StdioMode::Capture) {
-        CloseOwned(stdoutPipe.writeEnd);
-        CloseOwned(stderrPipe.writeEnd);
-        CloseOwned(stdinPipe.readEnd);
-
-        std::thread tIn;
-        if (input) {
-            tIn = std::thread([&] {
-                WriteAll(stdinPipe.writeEnd, *input);
-                CloseOwned(stdinPipe.writeEnd);
-            });
-        }
-        std::thread tOut([&] {
-            ReadAll(stdoutPipe.readEnd, CollectOutput(result.stdoutText, onStdout));
-        });
-        std::thread tErr(
-            [&] { ReadAll(stderrPipe.readEnd, CollectOutput(result.stderrText)); });
-
-        WaitForSingleObject(pi.hProcess, INFINITE);
-        if (tIn.joinable()) tIn.join();
-        tOut.join();
-        tErr.join();
-    } else {
-        WaitForSingleObject(pi.hProcess, INFINITE);
+    if (capture) {
+        stdinEnd.Reset();
+        stdoutEnd.Reset();
+        stderrEnd.Reset();
+        PumpStdio(parent, input, result, onStdout);
     }
+    WaitForSingleObject(process.Get(), INFINITE);
 
     if (cancel) cancel->Detach();
 
     DWORD exitCode = 0;
-    GetExitCodeProcess(pi.hProcess, &exitCode);
+    GetExitCodeProcess(process.Get(), &exitCode);
     result.exitCode = static_cast<int>(exitCode);
-
-    CloseOwned(job);
-    CloseHandle(pi.hProcess);
-    CloseHandle(pi.hThread);
-
     return result;
 }
 

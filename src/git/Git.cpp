@@ -52,23 +52,20 @@ RepoContext OpenRepo() {
     RepoContext repo;
     repo.cwd = CurrentDirectory();
 
-    ProcessResult top = RunGit({L"rev-parse", L"--show-toplevel"}, repo.cwd);
-    if (!top.started) {
-        repo.errorMessage = GitFailure(L"git rev-parse", top);
+    const ProcessResult r = RunGit(
+        {L"rev-parse", L"--absolute-git-dir", L"--show-toplevel"}, repo.cwd);
+    if (!r.started) {
+        repo.errorMessage = GitFailure(L"git rev-parse", r);
         return repo;
     }
-    repo.workTree = TrimmedOutput(top);
-    if (!repo.workTree.empty()) {
-        repo.root = repo.workTree;
-        return repo;
-    }
-
-    ProcessResult gitDir = RunGit({L"rev-parse", L"--absolute-git-dir"}, repo.cwd);
-    repo.root            = TrimmedOutput(gitDir);
-    if (repo.root.empty()) {
+    RepoPaths paths = ParseRepoPaths(r.stdoutText);
+    if (paths.gitDir.empty()) {
         repo.errorMessage = L"Not inside a git repository:\n\n" +
-                            Utf8ToWide(TrimRight(gitDir.stderrText));
+                            Utf8ToWide(TrimRight(r.stderrText));
+        return repo;
     }
+    repo.workTree = std::move(paths.workTree);
+    repo.root     = repo.workTree.empty() ? std::move(paths.gitDir) : repo.workTree;
     return repo;
 }
 

@@ -98,13 +98,13 @@ bool SpawnDetachedProcess(const std::wstring& cwd, const std::wstring& executabl
                 execvp(argv.file(), argv.get());
             }
         }
-        ReportExecFailure(status.writeEnd.fd);
+        ReportExecFailure(status.writeEnd.Get());
     }
 
-    status.writeEnd.Close();
+    status.writeEnd.Reset();
     WaitChild(pid);
     int        err    = 0;
-    const bool failed = ReadExecFailure(status.readEnd.fd, err);
+    const bool failed = ReadExecFailure(status.readEnd.Get(), err);
     if (failed) lastError = err;
     return !failed;
 }
@@ -122,18 +122,17 @@ bool ReadStandardInput(std::string& bytes) {
 std::string ReadFileBytes(const std::wstring& path) {
     constexpr long kMaxBytes = 32L * 1024 * 1024;
 
-    std::FILE* file = std::fopen(WideToUtf8(path).c_str(), "rb");
+    const UniqueFile file(std::fopen(WideToUtf8(path).c_str(), "rb"));
     if (!file) return {};
 
     std::string out;
-    if (std::fseek(file, 0, SEEK_END) == 0) {
-        const long size = std::ftell(file);
-        if (size > 0 && size <= kMaxBytes && std::fseek(file, 0, SEEK_SET) == 0) {
+    if (std::fseek(file.Get(), 0, SEEK_END) == 0) {
+        const long size = std::ftell(file.Get());
+        if (size > 0 && size <= kMaxBytes && std::fseek(file.Get(), 0, SEEK_SET) == 0) {
             out.resize(static_cast<size_t>(size));
-            out.resize(std::fread(out.data(), 1, out.size(), file));
+            out.resize(std::fread(out.data(), 1, out.size(), file.Get()));
         }
     }
-    std::fclose(file);
 
     if (out.starts_with("\xEF\xBB\xBF")) out.erase(0, 3);
     return out;
@@ -142,14 +141,14 @@ std::string ReadFileBytes(const std::wstring& path) {
 std::wstring WriteTempFile(std::string_view bytes) {
     const char* dir  = std::getenv("TMPDIR");
     std::string path = std::string(dir && *dir ? dir : "/tmp") + "/gittools-diff-XXXXXX";
-    const int   fd   = mkstemp(path.data());
-    if (fd < 0) {
+    UniqueFd    fd(mkstemp(path.data()));
+    if (!fd) {
         lastError = errno;
         return {};
     }
-    const bool ok = WriteAll(fd, bytes);
+    const bool ok = WriteAll(fd.Get(), bytes);
     if (!ok) lastError = errno ? errno : EIO;
-    close(fd);
+    fd.Reset();
     if (ok) return Utf8ToWide(path);
     unlink(path.c_str());
     return {};

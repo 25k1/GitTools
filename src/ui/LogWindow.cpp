@@ -100,6 +100,7 @@ private:
     std::wstring              FullMessage(const Commit& c) const;
     const std::wstring*       LoadedMessage(const Commit& c) const;
 
+    void RefreshBranchLabel();
     void UpdateTitle();
     void ShowCommitMessage();
     void ApplyCommitDetails(CommitDetails&& details);
@@ -139,6 +140,7 @@ private:
     int                                debounceMs_  = DebounceMs();
     bool                               loadPending_ = false;
     DateRange                          dates_;
+    std::wstring                       branchLabel_;
     CommitDetailsLoader                detailLoader_;
 };
 
@@ -149,6 +151,7 @@ LogFrame::LogFrame(LogWindowParams params)
           params_.repo.root, [this](int token, std::shared_ptr<CommitDetails> details) {
               CallAfter([this, token, details] { OnDetailLoaded(token, details); });
           }) {
+    RefreshBranchLabel();
     UpdateTitle();
 
     wxPanel* panel = Panel();
@@ -175,7 +178,10 @@ LogFrame::LogFrame(LogWindowParams params)
         }
     });
     commits_->WhenRowsNeeded([this](long lastRow) { RequestCommitsNear(lastRow); });
-    BindKey(commits_, WXK_F5, wxMOD_NONE, [this] { ReloadCommitList(); });
+    BindKey(commits_, WXK_F5, wxMOD_NONE, [this] {
+        RefreshBranchLabel();
+        ReloadCommitList();
+    });
     BindKey(commits_, 'C', wxMOD_CONTROL, [this] { CopySelectedSha(); });
     changes_->WhenReload([this] { ReloadSelectedCommit(); });
     commits_->WhenContextMenu([this](const wxPoint& at) { ShowCommitsContextMenu(at); });
@@ -280,9 +286,12 @@ std::wstring LogFrame::FullMessage(const Commit& c) const {
     return message.empty() ? c.subject : message;
 }
 
+void LogFrame::RefreshBranchLabel() {
+    branchLabel_ = QueryBranchLabel(params_.logArgs, params_.repo.cwd);
+}
+
 void LogFrame::UpdateTitle() {
-    SetTitle(ComposeTitle(params_, dates_,
-                          QueryBranchLabel(params_.logArgs, params_.repo.cwd)));
+    SetTitle(ComposeTitle(params_, dates_, branchLabel_));
 }
 
 void LogFrame::ShowCommitMessage() {

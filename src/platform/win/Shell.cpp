@@ -7,6 +7,8 @@
 #include <windows.h>
 #include <shellapi.h>
 
+#include "platform/win/Handles.hpp"
+
 #include <algorithm>
 #include <vector>
 
@@ -37,30 +39,29 @@ std::wstring ExpandEnv(const std::wstring& s) {
 }
 
 std::wstring ReadRegString(HKEY root, const wchar_t* subKey) {
-    HKEY key = nullptr;
+    UniqueRegKey key;
     for (REGSAM view : {KEY_WOW64_64KEY, KEY_WOW64_32KEY}) {
-        if (RegOpenKeyExW(root, subKey, 0, KEY_QUERY_VALUE | view, &key) ==
+        if (RegOpenKeyExW(root, subKey, 0, KEY_QUERY_VALUE | view, key.Put()) ==
             ERROR_SUCCESS) {
             break;
         }
-        key = nullptr;
+        key.Release();
     }
     if (!key) return {};
 
     std::wstring out;
     DWORD        type  = 0;
     DWORD        bytes = 0;
-    if (RegQueryValueExW(key, nullptr, nullptr, &type, nullptr, &bytes) ==
+    if (RegQueryValueExW(key.Get(), nullptr, nullptr, &type, nullptr, &bytes) ==
             ERROR_SUCCESS &&
         (type == REG_SZ || type == REG_EXPAND_SZ) && bytes >= sizeof(wchar_t)) {
         std::vector<wchar_t> buf(bytes / sizeof(wchar_t) + 1, L'\0');
-        if (RegQueryValueExW(key, nullptr, nullptr, nullptr,
+        if (RegQueryValueExW(key.Get(), nullptr, nullptr, nullptr,
                              reinterpret_cast<LPBYTE>(buf.data()),
                              &bytes) == ERROR_SUCCESS) {
             out.assign(buf.data());
         }
     }
-    RegCloseKey(key);
     return type == REG_EXPAND_SZ ? ExpandEnv(out) : out;
 }
 

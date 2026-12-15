@@ -88,3 +88,16 @@ TEST_CASE("ParseConfigSection reads -z records of one section") {
     CHECK(entries.at(L"msg") == L"line one\nline two ");
     CHECK_FALSE(entries.contains(L"key"));
 }
+
+TEST_CASE("ParseRepoPaths splits git dir and work tree") {
+    const RepoPaths both = ParseRepoPaths("/r/.git\n/r\n");
+    CHECK(both.gitDir == L"/r/.git");
+    CHECK(both.workTree == L"/r");
+    const RepoPaths bare = ParseRepoPaths("/r.git\n");
+    CHECK(bare.gitDir == L"/r.git");
+    CHECK(bare.workTree.empty());
+    const RepoPaths windows = ParseRepoPaths("C:/r/.git\r\nC:/r\r\n");
+    CHECK(windows.gitDir == L"C:/r/.git");
+    CHECK(windows.workTree == L"C:/r");
+    CHECK(ParseRepoPaths("").gitDir.empty());
+}
