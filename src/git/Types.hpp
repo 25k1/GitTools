@@ -13,6 +13,7 @@ struct Commit {
     std::wstring authorEmail;
     std::wstring date;
     std::wstring subject;
+    bool         loading = false;
 };
 
 enum class FileChangeKind {
@@ -76,6 +77,7 @@ struct Branch {
     std::wstring name;
     std::wstring upstream;
     std::wstring subject;
+    bool         loading = false;
 };
 
 }

@@ -112,3 +112,28 @@ TEST_CASE("dates that cannot be packed are rejected") {
         CHECK_FALSE(PackCommitDate(text));
     }
 }
+
+TEST_CASE("CommitStore can leave sealing full pages to the caller") {
+    constexpr size_t kCount = 2 * 4096 + 1;
+    CommitStore      store;
+    store.DeferSealing();
+    for (size_t i = 0; i < kCount; ++i) REQUIRE(store.Append(Record(i)));
+
+    const std::optional<CommitStore::SealJob> first = store.NextSeal();
+    REQUIRE(first);
+    CHECK(first->page == 0);
+    CHECK(first->text.find("Subject 4095") != std::string_view::npos);
+    TextCodec packer;
+    store.FinishSeal(first->page, packer.Pack(first->text));
+    CHECK(store.At(17).subject == L"Subject 17");
+
+    const std::optional<CommitStore::SealJob> second = store.NextSeal();
+    REQUIRE(second);
+    CHECK(second->page == 1);
+    store.FinishSeal(second->page, std::nullopt);
+    CHECK(store.At(4100).subject == L"Subject 4100");
+    CHECK_FALSE(store.NextSeal());
+
+    store.SetResidentLimit(1);
+    CHECK(store.NeedsRestore(0) != store.NeedsRestore(4096));
+}

@@ -7,6 +7,7 @@
 #include <chrono>
 #include <condition_variable>
 #include <filesystem>
+#include <fstream>
 #include <memory>
 #include <mutex>
 #include <string>
@@ -171,4 +172,45 @@ TEST_CASE("large git output is truncated in the transcript") {
     const std::wstring text = TranscriptSince(cursor).text;
     CHECK(text.find(L"... (output truncated)") != std::wstring::npos);
     CHECK(text.size() < 10000);
+}
+
+TEST_CASE("commit stats are matched to their commit by hash") {
+    const TempRepo repo;
+    { std::ofstream(fs::path(repo.Path()) / "a.txt") << "one\ntwo\nthree\n"; }
+    repo.Git({L"add", L"a.txt"});
+    repo.Commit(L"add a");
+    { std::ofstream(fs::path(repo.Path()) / "a.txt") << "one\n"; }
+    repo.Git({L"commit", L"-q", L"-a", L"-m", L"remove lines"});
+
+    const GitResult<CommitList> log = StartCommitLog({}, repo.Path());
+    REQUIRE(log);
+    REQUIRE(log->count == 2);
+    const std::wstring newest = log->loader->Sha(0);
+    const std::wstring oldest = log->loader->Sha(1);
+
+    CommitStatsLoader stats({}, repo.Path(), std::chrono::milliseconds(5000));
+    const std::optional<CommitStat> removed = stats.At(0, newest, true);
+    REQUIRE(removed);
+    CHECK(removed->insertions == 0);
+    CHECK(removed->deletions == 2);
+    const std::optional<CommitStat> added = stats.At(1, oldest, true);
+    REQUIRE(added);
+    CHECK(added->insertions == 3);
+    CHECK(stats.Has(1));
+    CHECK_FALSE(stats.At(0, oldest, false));
+    CHECK_FALSE(stats.At(5, newest, false));
+}
+
+TEST_CASE("a cancelled commit log start reports an error") {
+    const TempRepo repo;
+    repo.Commit(L"only");
+    ProcessCanceller cancel;
+    cancel.Cancel();
+    const GitResult<CommitList> log = StartCommitLog({}, repo.Path(), 1000000, &cancel);
+    CHECK_FALSE(log);
+
+    ProcessCanceller idle;
+    const GitResult<CommitList> full = StartCommitLog({}, repo.Path(), 1000000, &idle);
+    REQUIRE(full);
+    CHECK(full->count == 1);
 }

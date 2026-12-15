@@ -57,6 +57,7 @@ public:
         std::function<void(std::string_view)>     append;
         std::function<size_t()>                   count;
         std::function<void(const ProcessResult&)> finish;
+        std::function<void()>                     background;
     };
 
     explicit RecordStream(Sink sink);
@@ -68,7 +69,7 @@ public:
     void   Notify(std::function<void()> onRecords);
     void   Request(size_t count);
     void   WaitFor(size_t count);
-    void   WaitFor(size_t count, std::chrono::milliseconds timeout);
+    bool   WaitFor(size_t count, std::chrono::milliseconds timeout);
     size_t Acknowledge();
 
     template <typename F>
@@ -100,6 +101,9 @@ public:
     void Notify(std::function<void()> onCommits) { stream_.Notify(std::move(onCommits)); }
     void Request(size_t count) { stream_.Request(count); }
     void WaitFor(size_t count) { stream_.WaitFor(count); }
+    bool WaitFor(size_t count, std::chrono::milliseconds timeout) {
+        return stream_.WaitFor(count, timeout);
+    }
     size_t       AcknowledgeCount() { return stream_.Acknowledge(); }
     std::wstring ErrorMessage();
 
@@ -108,15 +112,23 @@ public:
     size_t       IndexOf(std::wstring_view sha);
 
     void SetUnloadFar(bool on);
+    void WhenRestored(std::function<void()> fn);
 
 private:
+    void QueueRestore(size_t i);
+    void RestoreLoop();
     void Restore(size_t i);
+    void SealPages();
 
     CommitStore               store_;
+    TextCodec                 packer_;
     std::wstring              error_;
     std::wstring              cwd_;
     std::vector<std::wstring> restoreArgs_;
     RecordStream              stream_;
+    std::vector<size_t>       restorePages_;
+    std::function<void()>     restored_;
+    Worker                    restorer_;
 };
 
 struct CommitList {
@@ -126,24 +138,35 @@ struct CommitList {
 
 [[nodiscard]] GitResult<CommitList> StartCommitLog(
     const std::vector<std::wstring>& logArgs, const std::wstring& cwd,
-    size_t first = kCommitPage);
+    size_t first = kCommitPage, ProcessCanceller* cancel = nullptr);
 
 class CommitStatsLoader {
 public:
-    CommitStatsLoader(const std::vector<std::wstring>& logArgs, const std::wstring& cwd);
+    CommitStatsLoader(const std::vector<std::wstring>& logArgs, const std::wstring& cwd,
+                      std::chrono::milliseconds waitLimit);
 
     void Notify(std::function<void()> onStats) { stream_.Notify(std::move(onStats)); }
     void Acknowledge() { stream_.Acknowledge(); }
     void Request(size_t count) { stream_.Request(count); }
 
-    std::optional<CommitStat> At(size_t i, bool wait);
+    void SetWaitLimit(std::chrono::milliseconds limit) { waitLimit_ = limit; }
+
+    [[nodiscard]] bool                      Has(size_t i);
+    [[nodiscard]] std::optional<CommitStat> At(size_t i, std::wstring_view sha,
+                                               bool wait);
 
 private:
+    struct Entry {
+        uint64_t   key = 0;
+        CommitStat stat;
+    };
+
     void ParseLine(std::string_view line);
 
-    std::vector<CommitStat> stats_;
-    size_t                  counted_ = 0;
-    RecordStream            stream_;
+    std::vector<Entry>        stats_;
+    size_t                    counted_ = 0;
+    std::chrono::milliseconds waitLimit_;
+    RecordStream              stream_;
 };
 
 std::wstring QueryBranchLabel(const std::vector<std::wstring>& logArgs,
@@ -197,7 +220,7 @@ std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd)
 
 [[nodiscard]] GitResult<std::wstring> LoadFilesDiff(
     const std::wstring& sha, const std::vector<std::wstring>& paths,
-    const std::wstring& cwd);
+    const std::wstring& cwd, ProcessCanceller* cancel = nullptr);
 
 [[nodiscard]] GitResult<std::vector<Branch>> LoadBranchList(const std::wstring& cwd);
 

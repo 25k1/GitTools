@@ -9,6 +9,8 @@ add_executable(gittools_tests
     ParserTests.cpp
     PlacementTests.cpp
     ProcessTests.cpp
+    RowCacheTests.cpp
+    TextSearchTests.cpp
     TextTests.cpp
     TranscriptTests.cpp
     UniqueHandleTests.cpp

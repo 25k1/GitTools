@@ -5,6 +5,7 @@
 
 #include <array>
 #include <cstdint>
+#include <deque>
 #include <optional>
 #include <string>
 #include <string_view>
@@ -25,7 +26,8 @@ std::wstring FormatCommitDate(uint32_t packed);
 
 class CommitStore {
 public:
-    static constexpr size_t npos = static_cast<size_t>(-1);
+    static constexpr size_t npos      = static_cast<size_t>(-1);
+    static constexpr size_t kPageRows = 4096;
 
     bool Append(std::string_view record);
 
@@ -34,6 +36,15 @@ public:
     Commit       At(size_t i) const;
     std::wstring Sha(size_t i) const;
     size_t       IndexOf(std::wstring_view sha) const;
+
+    struct SealJob {
+        size_t           page;
+        std::string_view text;
+    };
+
+    void                   DeferSealing() { deferSeal_ = true; }
+    std::optional<SealJob> NextSeal() const;
+    void                   FinishSeal(size_t page, std::optional<std::string> packed);
 
     void        SetResidentLimit(size_t pages);
     bool        NeedsRestore(size_t i) const;
@@ -85,6 +96,7 @@ private:
 
     void                    AddRow(Page& page, const Parsed& p);
     void                    Seal(size_t index);
+    void                    Install(size_t index, std::optional<std::string> packed);
     void                    Unload(size_t index);
     void                    EnforceLimit();
     void                    Forget(size_t index) const;
@@ -98,7 +110,9 @@ private:
     static std::string_view SubjectText(const Row& r, std::string_view text);
     uint32_t                Intern(std::string_view name, std::string_view email);
 
-    std::vector<Page>                         pages_;
+    std::deque<Page>                          pages_;
+    std::vector<size_t>                       unsealed_;
+    bool                                      deferSeal_ = false;
     std::unordered_map<std::string, uint32_t> personIndex_;
     std::vector<const std::string*>           people_;
     size_t                                    hashLen_       = 0;

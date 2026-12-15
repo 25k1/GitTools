@@ -61,10 +61,20 @@ bool ShowOptionsDialog(wxWindow* owner) {
     auto* editorHelp = new wxStaticText(&dialog, wxID_ANY, editorHelpText);
     SetAccessibleDescription(editor, editorHelpText);
     dialog.AddRow(nullptr, editorHelp);
-    auto* debounce = dialog.AddLabeled(L"De&bounce for commit details (ms, 0 = off):",
-                                       spin(DebounceMs(), kMaxDebounceMs), false);
-    auto* wrap     = dialog.AddLabeled(L"Diff viewer line &wrap (characters, 0 = off):",
-                                       spin(LineWrapWidth(), kMaxLineWrap), false);
+    auto* debounce  = dialog.AddLabeled(L"De&bounce for commit details (ms, 0 = off):",
+                                        spin(DebounceMs(), kMaxDebounceMs), false);
+    auto* statsWait = dialog.AddLabeled(L"Wait for line &counts when debounce is 0 (ms):",
+                                        spin(StatsWaitMs(), kMaxStatsWaitMs), false);
+    statsWait->Enable(debounce->GetValue() == 0);
+    debounce->Bind(wxEVT_SPINCTRL, [debounce, statsWait](wxSpinEvent&) {
+        statsWait->Enable(debounce->GetValue() == 0);
+    });
+    debounce->Bind(wxEVT_TEXT, [debounce, statsWait](wxCommandEvent& event) {
+        event.Skip();
+        statsWait->Enable(debounce->GetValue() == 0);
+    });
+    auto* wrap = dialog.AddLabeled(L"Diff viewer line &wrap (characters, 0 = off):",
+                                   spin(LineWrapWidth(), kMaxLineWrap), false);
 
     auto* unloadFar   = dialog.AddCheck(L"&Unload commits far from view to save memory "
                                         L"(reloaded from git when needed)",
@@ -122,6 +132,7 @@ bool ShowOptionsDialog(wxWindow* owner) {
     ConfigSetBool(kUnloadFarCommitsKey, unloadFar->GetValue());
     ConfigSetBool(kDiffMarkersKey, diffMarkers->GetValue());
     ConfigSetInt(kDebounceKey, debounce->GetValue());
+    ConfigSetInt(kStatsWaitKey, statsWait->GetValue());
     ConfigSetInt(kLineWrapKey, wrap->GetValue());
     SaveColumnLayouts(layouts);
     if (diffViewer->GetValue() != diffViewerWas &&

@@ -4,11 +4,13 @@
 #include "ui/Shell.hpp"
 #include "util/Encoding.hpp"
 #include "util/Text.hpp"
+#include "util/TextSearch.hpp"
 
 #include "ui/DiffWindow.hpp"
 
 #include "ui/Announce.hpp"
 #include "ui/App.hpp"
+#include "ui/BackgroundTask.hpp"
 #include "ui/FindDialog.hpp"
 #include "ui/MenuFrame.hpp"
 #include "ui/Widgets.hpp"
@@ -38,6 +40,20 @@ bool IsCaretMoveKey(int key) {
     }
 }
 
+#ifdef _WIN32
+constexpr wchar_t kNativeLineEnd[] = L"\r\n";
+#else
+constexpr wchar_t kNativeLineEnd[] = L"\n";
+#endif
+
+std::vector<std::wstring> SourceLines(std::wstring_view text) {
+    std::vector<std::wstring> lines;
+    ForEachLine(text, [&](std::wstring_view line) {
+        std::erase(lines.emplace_back(line), L'\r');
+    });
+    return lines;
+}
+
 struct DisplayLine {
     size_t source = 0;
     size_t start  = 0;
@@ -58,31 +74,31 @@ protected:
     void                     OnOptionsChanged() override;
 
 private:
-    bool                CaretXY(long& column, long& line) const;
-    long                CaretLine() const;
-    bool                CaretSource(SourcePos& pos) const;
-    size_t              Hidden(size_t line) const;
-    bool                ToSource(long position, SourcePos& pos) const;
-    long                FromSource(const SourcePos& pos) const;
-    size_t              SourceColumn(const SourcePos& pos, bool withMarkers) const;
-    bool                HasSelection() const;
-    MenuEntries         CopyEntries();
-    MenuEntries         EditorEntries();
-    void                ShowDiffText();
-    void                Rerender(bool markers, size_t wrapWidth);
-    void                ToggleMarkers();
-    void                GoHome();
-    void                UpdateLineStatus(long line);
-    void                CheckCaretLineAndPlay();
-    const std::wstring& FoldedText();
-    bool                FindInDiff(bool forward);
-    void                FindAgain(bool forward);
-    void                OpenFindDialog();
-    bool                EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
-    void                OpenEditor(bool atLine);
-    void                CopyText(bool withMarkers);
-    void                ShowContextMenu(wxPoint at);
-    void                OnKeyDown(wxKeyEvent& event);
+    bool        CaretXY(long& column, long& line) const;
+    long        CaretLine() const;
+    bool        CaretSource(SourcePos& pos) const;
+    size_t      Hidden(size_t line) const;
+    bool        ToSource(long position, SourcePos& pos) const;
+    long        FromSource(const SourcePos& pos) const;
+    size_t      SourceColumn(const SourcePos& pos, bool withMarkers) const;
+    bool        HasSelection() const;
+    MenuEntries CopyEntries();
+    MenuEntries EditorEntries();
+    void        SetDiff(std::wstring_view text);
+    void        ShowDiffText();
+    void        Rerender(bool markers, size_t wrapWidth);
+    void        ToggleMarkers();
+    void        GoHome();
+    void        UpdateLineStatus(long line);
+    void        CheckCaretLineAndPlay();
+    bool        FindInDiff(bool forward);
+    void        FindAgain(bool forward);
+    void        OpenFindDialog();
+    bool        EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
+    void        OpenEditor(bool atLine);
+    void        CopyText(bool withMarkers);
+    void        ShowContextMenu(wxPoint at);
+    void        OnKeyDown(wxKeyEvent& event);
 
     std::wstring              diff_;
     std::wstring              workTree_;
@@ -95,21 +111,17 @@ private:
     std::vector<size_t>       markerWidths_;
     std::vector<DisplayLine>  layout_;
     std::wstring              text_;
-    std::wstring              folded_;
     FindParams                find_;
+    BackgroundTask            task_{this};
 };
 
 DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
     : MenuFrame(owner, params.title, wxSize(1030, 780), kDiffWindowKey),
-      diff_(SeparateFileDiffs(params.diffText)),
-      workTree_(params.workTree),
-      files_(SplitFileDiffs(diff_)) {
+      workTree_(params.workTree) {
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
     find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
     markers_         = ConfigGetBool(kDiffMarkersKey, true);
     wrapWidth_       = static_cast<size_t>(LineWrapWidth());
-    source_          = SplitLines(NormalizeLF(diff_));
-    markerWidths_    = MarkerWidths(source_);
     PrepareSounds({Sound::LineInserted, Sound::LineDeleted});
 
     edit_ = CreateReadOnlyText(this, wxTE_DONTWRAP | wxHSCROLL | wxTE_PROCESS_TAB);
@@ -120,8 +132,20 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
 #endif
     edit_->SetFont(wxFont(font));
     CreateStatusBar();
-    ShowDiffText();
-    UpdateLineStatus(CaretLine());
+    if (params.load) {
+        SetReadOnlyText(edit_, L"Loading...");
+        task_.Run(params.load, [this](GitResult<std::wstring> diff) {
+            if (!diff) {
+                ReportError(this, L"Diff", diff.error());
+                Close();
+                return;
+            }
+            SetDiff(*diff);
+        });
+    } else {
+        SetDiff(params.diffText);
+    }
+    Track(task_);
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(edit_, 1, wxEXPAND);
@@ -239,8 +263,19 @@ size_t DiffFrame::SourceColumn(const SourcePos& pos, bool withMarkers) const {
     return withMarkers && pos.column == 0 ? 0 : pos.column + Hidden(pos.line);
 }
 
+void DiffFrame::SetDiff(std::wstring_view text) {
+    diff_         = SeparateFileDiffs(text);
+    files_        = SplitFileDiffs(diff_);
+    source_       = SourceLines(diff_);
+    markerWidths_ = MarkerWidths(source_);
+    lastLine_     = -1;
+    ShowDiffText();
+    UpdateLineStatus(CaretLine());
+}
+
 void DiffFrame::ShowDiffText() {
-    std::wstring text;
+    text_.clear();
+    text_.reserve(diff_.size() + source_.size());
     layout_.clear();
     for (size_t i = 0; i < source_.size(); ++i) {
         const std::wstring_view line =
@@ -248,13 +283,11 @@ void DiffFrame::ShowDiffText() {
         const std::vector<size_t> starts = WrapPoints(line, wrapWidth_);
         for (size_t s = 0; s < starts.size(); ++s) {
             const size_t end = s + 1 < starts.size() ? starts[s + 1] : line.size();
-            if (!layout_.empty()) text += L'\n';
-            text += line.substr(starts[s], end - starts[s]);
+            if (!layout_.empty()) text_ += kNativeLineEnd;
+            text_ += line.substr(starts[s], end - starts[s]);
             layout_.push_back({i, starts[s]});
         }
     }
-    text_ = NativeLineEnds(text);
-    folded_.clear();
     SetReadOnlyText(edit_, text_);
 }
 
@@ -321,29 +354,15 @@ void DiffFrame::CheckCaretLineAndPlay() {
     }
 }
 
-const std::wstring& DiffFrame::FoldedText() {
-    if (folded_.size() != text_.size()) folded_ = ToLower(text_);
-    return folded_;
-}
-
 bool DiffFrame::FindInDiff(bool forward) {
     if (find_.what.empty()) return false;
 
-    const bool          matchCase = find_.matchCase;
-    const bool          wrap      = find_.wrapAround;
-    const std::wstring& hay       = matchCase ? text_ : FoldedText();
-    const std::wstring  needle    = matchCase ? find_.what : ToLower(find_.what);
-
-    size_t pos = std::wstring::npos;
-    if (needle.size() <= hay.size()) {
-        const auto [selStart, selEnd] = TextSelection(edit_);
-        if (forward) {
-            pos = hay.find(needle, static_cast<size_t>(selEnd));
-            if (pos == std::wstring::npos && wrap) pos = hay.find(needle);
-        } else {
-            if (selStart > 0) pos = hay.rfind(needle, static_cast<size_t>(selStart - 1));
-            if (pos == std::wstring::npos && wrap) pos = hay.rfind(needle);
-        }
+    const bool matchCase          = find_.matchCase;
+    const auto [selStart, selEnd] = TextSelection(edit_);
+    const size_t from             = static_cast<size_t>(forward ? selEnd : selStart);
+    size_t       pos              = FindText(text_, find_.what, from, forward, matchCase);
+    if (pos == std::wstring::npos && find_.wrapAround) {
+        pos = FindText(text_, find_.what, forward ? 0 : text_.size(), forward, matchCase);
     }
 
     if (pos == std::wstring::npos) {
@@ -351,7 +370,8 @@ bool DiffFrame::FindInDiff(bool forward) {
         return false;
     }
 
-    edit_->SetSelection(static_cast<long>(pos), static_cast<long>(pos + needle.size()));
+    edit_->SetSelection(static_cast<long>(pos),
+                        static_cast<long>(pos + find_.what.size()));
     lastLine_ = -1;
     UpdateLineStatus(CaretLine());
     return true;
