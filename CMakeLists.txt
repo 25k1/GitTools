@@ -80,6 +80,8 @@ option(GITTOOLS_VFE "Drop unused virtual functions with clang LTO" ON)
 option(GITTOOLS_LINK_MAP "Write gittools.map next to the executable" OFF)
 option(GITTOOLS_APP "Build the gittools application (needs wxWidgets)" ON)
 option(GITTOOLS_TESTS "Build the unit tests" OFF)
+option(GITTOOLS_WERROR "Treat compiler warnings in gittools code as errors" OFF)
+set(GITTOOLS_SANITIZE "" CACHE STRING "Sanitizers for GCC/Clang builds, e.g. address,undefined")
 if(GITTOOLS_STATIC_CRT)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
@@ -248,6 +250,19 @@ else()
     endif()
 endif()
 
+if(GITTOOLS_SANITIZE)
+    if(MSVC)
+        message(FATAL_ERROR "GITTOOLS_SANITIZE needs GCC or Clang")
+    endif()
+    add_compile_options(
+        "-fsanitize=${GITTOOLS_SANITIZE}"
+        -fno-sanitize-recover=all
+        -fno-omit-frame-pointer
+    )
+    add_link_options("-fsanitize=${GITTOOLS_SANITIZE}")
+    message(STATUS "gittools: sanitizers ${GITTOOLS_SANITIZE}")
+endif()
+
 function(gittools_configure_target target)
     set_target_properties(${target} PROPERTIES CXX_STANDARD 23)
     target_include_directories(${target} PRIVATE
@@ -263,11 +278,16 @@ function(gittools_configure_target target)
         )
     endif()
     if(MSVC)
-        target_compile_options(${target} PRIVATE "$<${GITTOOLS_CXX}:/W4>")
+        target_compile_options(${target} PRIVATE
+            "$<${GITTOOLS_CXX}:/W4>"
+            "$<$<BOOL:${GITTOOLS_WERROR}>:/WX>"
+        )
     else()
         target_compile_options(${target} PRIVATE
             -Wall
             -Wextra
+            -Wshadow
+            "$<$<BOOL:${GITTOOLS_WERROR}>:-Werror>"
             -fvisibility=hidden
             -fvisibility-inlines-hidden
         )
