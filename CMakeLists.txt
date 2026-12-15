@@ -100,8 +100,6 @@ if(MSVC)
         )
     endif()
 
-    # _HAS_STATIC_RTTI=0 keeps std::function from emitting a type descriptor
-    # for every stored lambda despite /GR-.
     add_compile_definitions(_USE_STD_VECTOR_ALGORITHMS=0 _HAS_STATIC_RTTI=0)
 
     if(NOT GITTOOLS_EXCEPTIONS)

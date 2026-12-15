@@ -73,11 +73,11 @@ constexpr wchar_t kLogFormat[]  =
     L"--pretty=format:%H%x1f%h%x1f%an%x1f%ae%x1f%ad%x1f%s";
 constexpr wchar_t kLogDate[]    = L"--date=format:%Y-%m-%d %H:%M:%S";
 constexpr size_t  kResidentPages = 8;
-// Each commit starts with a line holding just this byte; its shortstat line follows.
 constexpr wchar_t kStatFormat[] = L"--format=%x01";
 constexpr char    kStatMarker   = '\x01';
-// A row this far past the counted ones is a jump, not a step; waiting would freeze.
 constexpr size_t  kStatWaitRows = 100;
+constexpr std::chrono::milliseconds kStatWaitTimeout{1000};
+constexpr long long kMaxLineCount = 1000000000LL;
 
 constexpr std::wstring_view kFormatFlags[]   = {L"--oneline", L"--pretty"};
 constexpr std::wstring_view kFormatPrefix[]  = {L"--pretty=", L"--format="};
@@ -109,7 +109,7 @@ struct NumStat {
 int ParseCount(std::wstring_view field) {
     if (field == L"-") return -2;
     long long value = 0;
-    return ParseDigits(field, value) ? static_cast<int>(std::min(value, 1000000000LL))
+    return ParseDigits(field, value) ? static_cast<int>(std::min(value, kMaxLineCount))
                                      : -1;
 }
 
@@ -184,7 +184,6 @@ std::vector<std::wstring> DisplayArgs(const std::vector<std::wstring>& args) {
     return out;
 }
 
-// " 2 files changed, 39 insertions(+), 15 deletions(-)": git omits a zero count.
 CommitStat ParseShortStat(std::string_view line) {
     CommitStat stat;
     while (!line.empty()) {
@@ -195,7 +194,7 @@ CommitStat ParseShortStat(std::string_view line) {
         part.remove_prefix(std::min(part.find_first_not_of(' '), part.size()));
         long long value = 0;
         if (!ParseDigits(part.substr(0, part.find(' ')), value)) continue;
-        const int count = static_cast<int>(std::min(value, 1000000000LL));
+        const int count = static_cast<int>(std::min(value, kMaxLineCount));
         if (part.ends_with("(+)")) stat.insertions = count;
         if (part.ends_with("(-)")) stat.deletions = count;
     }
@@ -204,38 +203,32 @@ CommitStat ParseShortStat(std::string_view line) {
 
 }
 
-CommitLoader::CommitLoader(const std::vector<std::wstring>& logArgs,
-                           const std::wstring& cwd)
-    : cwd_(cwd),
-      restoreArgs_(Concat({L"log", L"--no-walk=unsorted", L"--stdin", L"-z",
-                           kLogFormat, kLogDate},
-                          DisplayArgs(logArgs))) {
-    worker_ = std::thread(&CommitLoader::Run, this,
-                          Concat({L"log", L"-z", kLogFormat, kLogDate},
-                                 StripFormatArgs(logArgs)),
-                          cwd);
-}
+RecordStream::RecordStream(Sink sink) : sink_(std::move(sink)) {}
 
-CommitLoader::~CommitLoader() {
+RecordStream::~RecordStream() {
     Locked([this] { stop_ = true; });
     canceller_.Cancel();
     cv_.notify_all();
     if (worker_.joinable()) worker_.join();
 }
 
-bool CommitLoader::ClaimPost() {
-    if (!notify_ || posted_ || store_.size() <= acked_) return false;
+void RecordStream::Start(std::vector<std::wstring> args, std::wstring cwd) {
+    worker_ = std::thread(&RecordStream::Run, this, std::move(args), std::move(cwd));
+}
+
+void RecordStream::Post() {
+    if (!notify_ || posted_ || sink_.count() <= acked_) return;
     posted_ = true;
-    return true;
+    notify_();
 }
 
-void CommitLoader::Notify(std::function<void()> onCommits) {
+void RecordStream::Notify(std::function<void()> onRecords) {
     std::lock_guard lock(mu_);
-    notify_ = std::move(onCommits);
-    if (ClaimPost()) notify_();
+    notify_ = std::move(onRecords);
+    Post();
 }
 
-void CommitLoader::Request(size_t count) {
+void RecordStream::Request(size_t count) {
     const bool raised = Locked([&] {
         if (count <= wanted_) return false;
         wanted_ = count;
@@ -244,44 +237,107 @@ void CommitLoader::Request(size_t count) {
     if (raised) cv_.notify_all();
 }
 
-void CommitLoader::WaitFor(size_t count) {
-    Request(count);
-    std::unique_lock lock(mu_);
-    cv_.wait(lock, [&] { return finished_ || store_.size() >= count; });
+bool RecordStream::Reached(size_t count) const {
+    return stop_ || finished_ || sink_.count() >= count;
 }
 
-size_t CommitLoader::AcknowledgeCount() {
+void RecordStream::WaitFor(size_t count) {
+    Request(count);
+    std::unique_lock lock(mu_);
+    cv_.wait(lock, [&] { return Reached(count); });
+}
+
+void RecordStream::WaitFor(size_t count, std::chrono::milliseconds timeout) {
+    Request(count);
+    std::unique_lock lock(mu_);
+    cv_.wait_for(lock, timeout, [&] { return Reached(count); });
+}
+
+size_t RecordStream::Acknowledge() {
     return Locked([this] {
         posted_ = false;
-        acked_  = store_.size();
+        acked_  = sink_.count();
         return acked_;
     });
 }
 
+void RecordStream::Run(std::vector<std::wstring> args, std::wstring cwd) {
+    const ProcessResult r = RunGit(args, cwd, StdioMode::Capture, &canceller_,
+                                   [this](std::string_view bytes) { Consume(bytes); });
+    {
+        std::lock_guard lock(mu_);
+        if (stop_) return;
+        if (!pending_.empty()) sink_.append(pending_);
+        if (sink_.finish) sink_.finish(r);
+        finished_ = true;
+        Post();
+    }
+    cv_.notify_all();
+    std::string().swap(pending_);
+}
+
+void RecordStream::Consume(std::string_view bytes) {
+    pending_.append(bytes);
+    const std::string_view buffered = pending_;
+
+    std::unique_lock lock(mu_);
+    if (stop_) return;
+    const size_t before = sink_.count();
+    size_t start = 0;
+    for (size_t end = buffered.find(sink_.delimiter); end != buffered.npos;
+         end = buffered.find(sink_.delimiter, start)) {
+        sink_.append(buffered.substr(start, end - start));
+        start = end + 1;
+    }
+    pending_.erase(0, start);
+
+    if (sink_.count() != before) {
+        cv_.notify_all();
+        Post();
+    }
+    cv_.wait(lock, [this] { return stop_ || sink_.count() < wanted_; });
+}
+
+CommitLoader::CommitLoader(const std::vector<std::wstring>& logArgs,
+                           const std::wstring& cwd)
+    : cwd_(cwd),
+      restoreArgs_(Concat({L"log", L"--no-walk=unsorted", L"--stdin", L"-z",
+                           kLogFormat, kLogDate},
+                          DisplayArgs(logArgs))),
+      stream_({.delimiter = '\0',
+               .append    = [this](std::string_view record) { store_.Append(record); },
+               .count     = [this] { return store_.size(); },
+               .finish    = [this](const ProcessResult& r) {
+                   error_ = GitFailure(L"git log", r);
+               }}) {
+    stream_.Start(Concat({L"log", L"-z", kLogFormat, kLogDate}, StripFormatArgs(logArgs)),
+                  cwd);
+}
+
 std::wstring CommitLoader::ErrorMessage() {
-    return Locked([this] { return error_; });
+    return stream_.Locked([this] { return error_; });
 }
 
 Commit CommitLoader::At(size_t i) {
     Restore(i);
-    return Locked([&] { return store_.At(i); });
+    return stream_.Locked([&] { return store_.At(i); });
 }
 
 std::wstring CommitLoader::Sha(size_t i) {
-    return Locked([&] { return store_.Sha(i); });
+    return stream_.Locked([&] { return store_.Sha(i); });
 }
 
 size_t CommitLoader::IndexOf(std::wstring_view sha) {
-    return Locked([&] { return store_.IndexOf(sha); });
+    return stream_.Locked([&] { return store_.IndexOf(sha); });
 }
 
 void CommitLoader::SetUnloadFar(bool on) {
-    Locked([&] { store_.SetResidentLimit(on ? kResidentPages : 0); });
+    stream_.Locked([&] { store_.SetResidentLimit(on ? kResidentPages : 0); });
 }
 
 void CommitLoader::Restore(size_t i) {
     std::string revisions;
-    const bool needed = Locked([&] {
+    const bool needed = stream_.Locked([&] {
         if (!store_.NeedsRestore(i)) return false;
         revisions = store_.Revisions(i);
         return true;
@@ -292,52 +348,9 @@ void CommitLoader::Restore(size_t i) {
                                    nullptr, {}, &revisions);
     const std::string_view output =
         r.ok() ? std::string_view(r.stdoutText) : std::string_view();
-    Locked([&] {
+    stream_.Locked([&] {
         if (store_.NeedsRestore(i)) store_.Restore(i, output);
     });
-}
-
-void CommitLoader::Run(std::vector<std::wstring> args, std::wstring cwd) {
-    ProcessResult r = RunGit(args, cwd, StdioMode::Capture, &canceller_,
-                             [this](std::string_view bytes) { Consume(bytes); });
-    const bool stopped = Locked([&] {
-        if (!stop_) error_ = GitFailure(L"git log", r);
-        return stop_;
-    });
-    if (stopped) return;
-    Publish({pending_}, true);
-    std::string().swap(pending_);
-}
-
-void CommitLoader::Consume(std::string_view bytes) {
-    if (Locked([this] { return stop_; })) return;
-
-    pending_.append(bytes);
-    std::vector<std::string_view> records;
-    const std::string_view buffered = pending_;
-    size_t start = 0;
-    for (size_t nul = buffered.find('\0'); nul != buffered.npos;
-         nul = buffered.find('\0', start)) {
-        records.push_back(buffered.substr(start, nul - start));
-        start = nul + 1;
-    }
-    Publish(std::move(records), false);
-    pending_.erase(0, start);
-
-    std::unique_lock lock(mu_);
-    cv_.wait(lock, [this] { return stop_ || store_.size() < wanted_; });
-}
-
-void CommitLoader::Publish(std::vector<std::string_view> records,
-                           bool finished) {
-    {
-        std::lock_guard lock(mu_);
-        if (records.empty() && !finished) return;
-        for (std::string_view record : records) store_.Append(record);
-        finished_ = finished_ || finished;
-        if (ClaimPost()) notify_();
-    }
-    cv_.notify_all();
 }
 
 CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
@@ -353,95 +366,24 @@ CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
 }
 
 CommitStatsLoader::CommitStatsLoader(const std::vector<std::wstring>& logArgs,
-                                     const std::wstring& cwd) {
-    // --full-diff keeps a pathspec from narrowing the counts below the commit's details.
-    worker_ = std::thread(&CommitStatsLoader::Run, this,
-                          Concat({L"log", kStatFormat, L"--shortstat", kDiffMerges,
-                                  L"--full-diff"},
-                                 StripFormatArgs(logArgs)),
-                          cwd);
-}
-
-CommitStatsLoader::~CommitStatsLoader() {
-    {
-        std::lock_guard lock(mu_);
-        stop_ = true;
-    }
-    canceller_.Cancel();
-    cv_.notify_all();
-    if (worker_.joinable()) worker_.join();
-}
-
-void CommitStatsLoader::Notify(std::function<void()> onStats) {
-    std::lock_guard lock(mu_);
-    notify_ = std::move(onStats);
-}
-
-void CommitStatsLoader::Acknowledge() {
-    std::lock_guard lock(mu_);
-    posted_ = false;
-}
-
-void CommitStatsLoader::Request(size_t count) {
-    {
-        std::lock_guard lock(mu_);
-        if (count <= wanted_) return;
-        wanted_ = count;
-    }
-    cv_.notify_all();
+                                     const std::wstring& cwd)
+    : stream_({.delimiter = '\n',
+               .append    = [this](std::string_view line) { ParseLine(line); },
+               .count     = [this] { return counted_; },
+               .finish    = [this](const ProcessResult&) { counted_ = stats_.size(); }}) {
+    stream_.Start(Concat({L"log", kStatFormat, L"--shortstat", kDiffMerges, L"--full-diff"},
+                         StripFormatArgs(logArgs)),
+                  cwd);
 }
 
 std::optional<CommitStat> CommitStatsLoader::At(size_t i, bool wait) {
-    std::unique_lock lock(mu_);
-    if (wait && !finished_ && i >= counted_ && i < counted_ + kStatWaitRows) {
-        wanted_ = std::max(wanted_, i + 1);
-        cv_.notify_all();
-        cv_.wait(lock, [&] { return stop_ || finished_ || i < counted_; });
+    if (wait && stream_.Locked([&] { return i < counted_ + kStatWaitRows; })) {
+        stream_.WaitFor(i + 1, kStatWaitTimeout);
     }
-    if (i >= counted_) return std::nullopt;
-    return stats_[i];
-}
-
-void CommitStatsLoader::Run(std::vector<std::wstring> args, std::wstring cwd) {
-    RunGit(args, cwd, StdioMode::Capture, &canceller_,
-           [this](std::string_view bytes) { Consume(bytes); });
-    {
-        std::lock_guard lock(mu_);
-        if (stop_) return;
-        ParseLine(pending_);
-        finished_ = true;
-        counted_  = stats_.size();
-        Post();
-    }
-    cv_.notify_all();
-}
-
-void CommitStatsLoader::Consume(std::string_view bytes) {
-    pending_.append(bytes);
-    std::unique_lock lock(mu_);
-    if (stop_) return;
-
-    const size_t before = counted_;
-    const std::string_view buffered = pending_;
-    size_t start = 0;
-    for (size_t eol = buffered.find('\n'); eol != buffered.npos;
-         eol = buffered.find('\n', start)) {
-        ParseLine(buffered.substr(start, eol - start));
-        start = eol + 1;
-    }
-    pending_.erase(0, start);
-
-    if (counted_ != before) {
-        cv_.notify_all();
-        Post();
-    }
-    cv_.wait(lock, [this] { return stop_ || counted_ < wanted_; });
-}
-
-void CommitStatsLoader::Post() {
-    if (!notify_ || posted_) return;
-    posted_ = true;
-    notify_();
+    return stream_.Locked([&]() -> std::optional<CommitStat> {
+        if (i >= counted_) return std::nullopt;
+        return stats_[i];
+    });
 }
 
 void CommitStatsLoader::ParseLine(std::string_view line) {
