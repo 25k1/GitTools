@@ -358,12 +358,15 @@ void RebaseFrame::UpdatePosition() {
 
 void RebaseFrame::SetAction(TodoAction action) {
     TodoItem* item = SelectedItem();
-    if (!item || !item->IsCommit() || item->action == action) return;
-    item->action = action;
-    modified_    = true;
-    list_->RefreshRow(SelectedIndex());
-    ShowMessage();
-    UpdatePosition();
+    if (!item || !item->IsCommit()) return;
+    if (item->action != action) {
+        item->action = action;
+        modified_    = true;
+        list_->RefreshRow(SelectedIndex());
+        ShowMessage();
+        UpdatePosition();
+    }
+    Announce(list_, ActionName(action));
 }
 
 void RebaseFrame::MoveSelected(Place move) {
