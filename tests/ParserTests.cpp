@@ -8,10 +8,11 @@ using namespace git_tools;
 using namespace std::string_literals;
 
 TEST_CASE("ParseLineCount reads numstat fields") {
-    CHECK(ParseLineCount("12") == 12);
-    CHECK(ParseLineCount("-") == kBinaryLineCount);
-    CHECK(ParseLineCount("") == kUnknownLineCount);
-    CHECK(ParseLineCount("99999999999") == 1000000000);
+    CHECK(ParseLineCount("12") == LineCount::Of(12));
+    CHECK(ParseLineCount("-") == LineCount::Binary());
+    CHECK(ParseLineCount("") == LineCount());
+    CHECK(ParseLineCount("x") == LineCount());
+    CHECK(ParseLineCount("99999999999") == LineCount::Of(kMaxLineCount));
 }
 
 TEST_CASE("ParseShortStat reads every combination git prints") {
@@ -45,19 +46,19 @@ TEST_CASE("ParseCommitDetails reads -z raw and numstat output") {
 
     CHECK(details.changes[0].kind == FileChangeKind::Added);
     CHECK(details.changes[0].path == L"bin.dat");
-    CHECK(details.changes[0].insertions == kBinaryLineCount);
+    CHECK(details.changes[0].insertions == LineCount::Binary());
 
     CHECK(details.changes[1].kind == FileChangeKind::Renamed);
     CHECK(details.changes[1].kindChar == L'R');
     CHECK(details.changes[1].oldPath == L"caf\u00E9.txt");
     CHECK(details.changes[1].path == L"new name.txt");
-    CHECK(details.changes[1].insertions == 2);
-    CHECK(details.changes[1].deletions == 1);
+    CHECK(details.changes[1].insertions == LineCount::Of(2));
+    CHECK(details.changes[1].deletions == LineCount::Of(1));
 
     CHECK(details.changes[2].kind == FileChangeKind::Modified);
     CHECK(details.changes[2].path == L"plain.txt");
-    CHECK(details.changes[2].insertions == 1);
-    CHECK(details.changes[2].deletions == 0);
+    CHECK(details.changes[2].insertions == LineCount::Of(1));
+    CHECK(details.changes[2].deletions == LineCount::Of(0));
 }
 
 TEST_CASE("ParseCommitDetails keeps quotes and tabs in paths") {
@@ -67,7 +68,7 @@ TEST_CASE("ParseCommitDetails keeps quotes and tabs in paths") {
     const CommitDetails details = ParseCommitDetails(output);
     REQUIRE(details.changes.size() == 1);
     CHECK(details.changes[0].path == L"a \"q\"\tb.txt");
-    CHECK(details.changes[0].insertions == 1);
+    CHECK(details.changes[0].insertions == LineCount::Of(1));
 }
 
 TEST_CASE("ParseCommitDetails handles commits without changes") {

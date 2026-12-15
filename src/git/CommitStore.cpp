@@ -4,6 +4,7 @@
 #include "util/Text.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <cstring>
 #include <iterator>
 
@@ -13,9 +14,10 @@ namespace {
 
 constexpr size_t   kRowPage         = 4096;
 constexpr size_t   kMaxDateLen      = 255;
-constexpr size_t   kMaxSubjectLen   = 512 * 1024;
+constexpr size_t   kMaxSubjectLen   = size_t{512} * 1024;
 constexpr uint32_t kTextDate        = 0xFFFFFFFF;
-constexpr char     kPersonSeparator = '\x1f';
+constexpr size_t   kPackedDateLen   = 19;
+constexpr char     kPersonSeparator = kFieldSeparator;
 
 template <typename CharT>
 int HexValue(CharT c) {
@@ -51,120 +53,91 @@ S EncodeHex(const uint8_t* bytes, size_t digits) {
     return out;
 }
 
-bool SplitFields(std::string_view s, char delim, std::string_view* out, size_t count) {
-    size_t start = 0;
-    for (size_t n = 0; n + 1 < count; ++n) {
-        const size_t end = s.find(delim, start);
-        if (end == std::string_view::npos) return false;
-        out[n] = s.substr(start, end - start);
-        start  = end + 1;
-    }
-    out[count - 1] = s.substr(start);
-    return true;
-}
-
-int64_t DaysFromCivil(int64_t y, unsigned m, unsigned d) {
-    y -= (m <= 2) ? 1 : 0;
-    const int64_t  era = (y >= 0 ? y : y - 399) / 400;
-    const unsigned yoe = static_cast<unsigned>(y - era * 400);
-    const unsigned doy = (153 * (m > 2 ? m - 3 : m + 9) + 2) / 5 + d - 1;
-    const unsigned doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
-    return era * 146097 + static_cast<int64_t>(doe) - 719468;
-}
-
-void CivilFromDays(int64_t z, int64_t& y, unsigned& m, unsigned& d) {
-    z += 719468;
-    const int64_t  era = (z >= 0 ? z : z - 146096) / 146097;
-    const unsigned doe = static_cast<unsigned>(z - era * 146097);
-    const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
-    const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
-    const unsigned mp  = (5 * doy + 2) / 153;
-    d                  = doy - (153 * mp + 2) / 5 + 1;
-    m                  = (mp < 10) ? mp + 3 : mp - 9;
-    y                  = static_cast<int64_t>(yoe) + era * 400 + ((m <= 2) ? 1 : 0);
-}
-
-template <typename S>
-void AppendPadded(S& out, int64_t value, int width) {
-    typename S::value_type digits[20];
-    int                    n = 0;
+void AppendPadded(std::wstring& out, int64_t value, int width) {
+    wchar_t digits[20];
+    int     n = 0;
     do {
-        digits[n++] = static_cast<typename S::value_type>('0' + value % 10);
+        digits[n++] = static_cast<wchar_t>(L'0' + value % 10);
         value /= 10;
     } while (value > 0 && n < 20);
-    for (int i = n; i < width; ++i) out += static_cast<typename S::value_type>('0');
+    out.append(static_cast<size_t>(std::max(width - n, 0)), L'0');
     while (n > 0) out += digits[--n];
 }
 
-template <typename S>
-S FormatDate(uint32_t packed) {
-    int64_t  y = 0;
-    unsigned m = 0, d = 0;
-    CivilFromDays(packed / 86400, y, m, d);
-    const uint32_t secs = packed % 86400;
-    using C             = typename S::value_type;
-    S out;
-    out.reserve(19);
-    AppendPadded(out, y, 4);
-    out += static_cast<C>('-');
-    AppendPadded(out, m, 2);
-    out += static_cast<C>('-');
-    AppendPadded(out, d, 2);
-    out += static_cast<C>(' ');
-    AppendPadded(out, secs / 3600, 2);
-    out += static_cast<C>(':');
-    AppendPadded(out, secs / 60 % 60, 2);
-    out += static_cast<C>(':');
-    AppendPadded(out, secs % 60, 2);
+std::optional<unsigned> DateField(std::string_view s, size_t pos, size_t len) {
+    const std::optional<std::uint64_t> value = ParseUnsigned(s.substr(pos, len));
+    if (!value) return std::nullopt;
+    return static_cast<unsigned>(*value);
+}
+
+}
+
+std::optional<uint32_t> PackCommitDate(std::string_view s) {
+    using namespace std::chrono;
+    if (s.size() != kPackedDateLen || s[4] != '-' || s[7] != '-' || s[10] != ' ' ||
+        s[13] != ':' || s[16] != ':') {
+        return std::nullopt;
+    }
+    const auto y = DateField(s, 0, 4), mo = DateField(s, 5, 2), d = DateField(s, 8, 2);
+    const auto h = DateField(s, 11, 2), mi = DateField(s, 14, 2),
+               se = DateField(s, 17, 2);
+    if (!y || !mo || !d || !h || !mi || !se || *h > 23 || *mi > 59 || *se > 59) {
+        return std::nullopt;
+    }
+    const year_month_day ymd{year(static_cast<int>(*y)), month(*mo), day(*d)};
+    if (!ymd.ok()) return std::nullopt;
+    const seconds total = sys_days(ymd).time_since_epoch() + hours(*h) + minutes(*mi) +
+                          seconds(*se);
+    if (total.count() < 0 || total.count() >= kTextDate) return std::nullopt;
+    return static_cast<uint32_t>(total.count());
+}
+
+std::wstring FormatCommitDate(uint32_t packed) {
+    using namespace std::chrono;
+    const sys_seconds    time{seconds(packed)};
+    const sys_days       date = floor<days>(time);
+    const year_month_day ymd(date);
+    const hh_mm_ss       clock(time - date);
+    std::wstring         out;
+    out.reserve(kPackedDateLen);
+    AppendPadded(out, static_cast<int>(ymd.year()), 4);
+    out += L'-';
+    AppendPadded(out, static_cast<unsigned>(ymd.month()), 2);
+    out += L'-';
+    AppendPadded(out, static_cast<unsigned>(ymd.day()), 2);
+    out += L' ';
+    AppendPadded(out, clock.hours().count(), 2);
+    out += L':';
+    AppendPadded(out, clock.minutes().count(), 2);
+    out += L':';
+    AppendPadded(out, clock.seconds().count(), 2);
     return out;
 }
 
-bool ParseNumber(std::string_view s, size_t pos, size_t len, unsigned& out) {
-    long long value = 0;
-    if (!ParseDigits(s.substr(pos, len), value)) return false;
-    out = static_cast<unsigned>(value);
-    return true;
-}
-
-bool PackDate(std::string_view s, uint32_t& packed) {
-    if (s.size() != 19) return false;
-    unsigned y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
-    if (!ParseNumber(s, 0, 4, y) || !ParseNumber(s, 5, 2, mo) ||
-        !ParseNumber(s, 8, 2, d) || !ParseNumber(s, 11, 2, h) ||
-        !ParseNumber(s, 14, 2, mi) || !ParseNumber(s, 17, 2, se)) {
-        return false;
-    }
-    if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) {
-        return false;
-    }
-    const int64_t total = DaysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + se;
-    if (total < 0 || total >= kTextDate) return false;
-    packed = static_cast<uint32_t>(total);
-    return FormatDate<std::string>(packed) == s;
-}
-
-}
-
-bool CommitStore::Parse(std::string_view record, Parsed& out) {
+std::optional<CommitStore::Parsed> CommitStore::Parse(std::string_view record) {
     const size_t start = record.find_first_not_of("\r\n");
-    if (start == std::string_view::npos) return false;
+    if (start == std::string_view::npos) return std::nullopt;
 
-    std::string_view f[6];
-    if (!SplitFields(record.substr(start), '\x1f', f, 6)) return false;
+    const auto fields = SplitFields<kCommitFields.size()>(record.substr(start),
+                                                          kFieldSeparator);
+    if (!fields) return std::nullopt;
+    const auto& f = *fields;
 
+    Parsed out;
     out.hashLen = DecodeHex(f[0], out.hash);
-    if (out.hashLen == 0) return false;
+    if (out.hashLen == 0) return std::nullopt;
     out.abbrev  = f[1];
     out.name    = f[2];
     out.email   = f[3];
     out.date    = f[4].substr(0, kMaxDateLen);
     out.subject = f[5].substr(0, kMaxSubjectLen);
-    return true;
+    return out;
 }
 
 bool CommitStore::Append(std::string_view record) {
-    Parsed p;
-    if (!Parse(record, p)) return false;
+    const std::optional<Parsed> parsed = Parse(record);
+    if (!parsed) return false;
+    const Parsed& p = *parsed;
     if (hashLen_ == 0) hashLen_ = p.hashLen;
     if (p.hashLen != hashLen_) return false;
 
@@ -202,7 +175,7 @@ Commit CommitStore::At(size_t i) const {
     c.author      = Utf8ToWide(person.substr(0, sep));
     c.authorEmail = Utf8ToWide(person.substr(sep + 1));
     c.date        = r.date == kTextDate ? Utf8ToWide(DateText(r, text))
-                                        : FormatDate<std::wstring>(r.date);
+                                        : FormatCommitDate(r.date);
     c.subject     = Utf8ToWide(SubjectText(r, text));
     return c;
 }
@@ -264,10 +237,11 @@ bool CommitStore::Restore(size_t i, std::string_view output) {
         const std::string_view record = output.substr(start, end - start);
         start                         = end + 1;
 
-        Parsed p;
-        if (!Parse(record, p)) continue;
-        const size_t slot = fresh.rows.size();
-        ok                = slot < expected && p.hashLen == hashLen_ &&
+        const std::optional<Parsed> parsed = Parse(record);
+        if (!parsed) continue;
+        const Parsed& p    = *parsed;
+        const size_t  slot = fresh.rows.size();
+        ok                 = slot < expected && p.hashLen == hashLen_ &&
              std::memcmp(p.hash, page.hashes.data() + slot * hashLen_, hashLen_) == 0;
         if (ok) AddRow(fresh, p);
     }
@@ -288,7 +262,9 @@ void CommitStore::AddRow(Page& page, const Parsed& p) {
     r.text      = static_cast<uint32_t>(page.text.size());
     r.person    = Intern(p.name, p.email);
     r.abbrevLen = static_cast<uint8_t>(std::min(p.abbrev.size(), p.hashLen * 2));
-    if (!PackDate(p.date, r.date)) {
+    if (const std::optional<uint32_t> packed = PackCommitDate(p.date)) {
+        r.date = *packed;
+    } else {
         r.date    = kTextDate;
         r.dateLen = static_cast<uint8_t>(p.date.size());
         page.text.append(p.date);
@@ -300,7 +276,8 @@ void CommitStore::AddRow(Page& page, const Parsed& p) {
 void CommitStore::Seal(size_t index) {
     Page& page  = pages_[index];
     page.sealed = true;
-    if (codec_.Pack(page.text, page.packed)) {
+    if (std::optional<std::string> packed = codec_.Pack(page.text)) {
+        page.packed  = std::move(*packed);
         page.rawSize = static_cast<uint32_t>(page.text.size());
         std::string().swap(page.text);
     } else {
@@ -370,7 +347,7 @@ std::string_view CommitStore::PageText(size_t index) const {
     CachedPage& slot = cache_[cacheNext_];
     cacheNext_       = (cacheNext_ + 1) % std::size(cache_);
     slot.page        = index;
-    if (!codec_.Unpack(page.packed, page.rawSize, slot.text)) slot.text.clear();
+    slot.text        = codec_.Unpack(page.packed, page.rawSize).value_or(std::string());
     return slot.text;
 }
 

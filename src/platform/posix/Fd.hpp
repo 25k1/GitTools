@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <fcntl.h>
+#include <optional>
 #include <sys/wait.h>
 #include <unistd.h>
 
@@ -100,12 +101,14 @@ private:
     _exit(127);
 }
 
-inline bool ReadExecFailure(int fd, int& error) {
-    ssize_t got = 0;
+inline std::optional<int> ReadExecFailure(int fd) {
+    int     error = 0;
+    ssize_t got   = 0;
     do {
         got = read(fd, &error, sizeof(error));
     } while (got < 0 && errno == EINTR);
-    return got == static_cast<ssize_t>(sizeof(error));
+    if (got != static_cast<ssize_t>(sizeof(error))) return std::nullopt;
+    return error;
 }
 
 }

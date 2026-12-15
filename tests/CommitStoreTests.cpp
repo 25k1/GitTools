@@ -3,6 +3,7 @@
 #include <doctest/doctest.h>
 
 #include <cstdio>
+#include <optional>
 #include <string>
 
 using namespace git_tools;
@@ -89,4 +90,25 @@ TEST_CASE("CommitStore rejects a restore that does not match the page") {
     CHECK_FALSE(store.Restore(0, Record(1) + '\0'));
     CHECK_FALSE(store.NeedsRestore(0));
     CHECK(store.At(0).fullSha == Wide(HashOf(0)));
+}
+
+TEST_CASE("commit dates pack to seconds since 1970 and format back") {
+    CHECK(PackCommitDate("1970-01-01 00:00:00") == 0u);
+    CHECK(PackCommitDate("1970-01-02 00:00:01") == 86401u);
+    CHECK(PackCommitDate("2106-02-07 06:28:14") == 4294967294u);
+    for (const char* text : {"1970-01-01 00:00:00", "2024-02-29 23:59:59",
+                             "2000-03-01 12:00:00", "2106-02-07 06:28:14"}) {
+        const std::optional<uint32_t> packed = PackCommitDate(text);
+        REQUIRE(packed);
+        CHECK(FormatCommitDate(*packed) == Wide(text));
+    }
+}
+
+TEST_CASE("dates that cannot be packed are rejected") {
+    for (const char* text :
+         {"2023-02-29 00:00:00", "2024-13-01 00:00:00", "2024-01-01 24:00:00",
+          "1969-12-31 23:59:59", "2106-02-07 06:28:15", "2024-01-02T03:04:05",
+          "2024-01-02 03:04:5x", "2024-1-02 03:04:05", "3 days ago", ""}) {
+        CHECK_FALSE(PackCommitDate(text));
+    }
 }

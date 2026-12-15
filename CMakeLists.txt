@@ -282,6 +282,7 @@ endif()
 
 add_library(gittools_core OBJECT
     src/git/CommitStore.cpp
+    src/git/Compression.cpp
     src/git/Config.cpp
     src/git/Diff.cpp
     src/git/Git.cpp

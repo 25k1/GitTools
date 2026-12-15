@@ -13,21 +13,20 @@ struct CommitStat {
     int deletions  = 0;
 };
 
-inline constexpr int kBinaryLineCount  = -2;
-inline constexpr int kUnknownLineCount = -1;
+inline constexpr int kMaxLineCount = 1000000000;
 
-int           ParseLineCount(std::string_view field);
-CommitStat    ParseShortStat(std::string_view line);
-CommitDetails ParseCommitDetails(std::string_view output);
+[[nodiscard]] LineCount     ParseLineCount(std::string_view field);
+[[nodiscard]] CommitStat    ParseShortStat(std::string_view line);
+[[nodiscard]] CommitDetails ParseCommitDetails(std::string_view output);
 
 struct RepoPaths {
     std::wstring gitDir;
     std::wstring workTree;
 };
 
-RepoPaths ParseRepoPaths(std::string_view output);
+[[nodiscard]] RepoPaths ParseRepoPaths(std::string_view output);
 
-std::map<std::wstring, std::wstring> ParseConfigSection(std::string_view  output,
-                                                        std::wstring_view section);
+[[nodiscard]] std::map<std::wstring, std::wstring> ParseConfigSection(
+    std::string_view output, std::wstring_view section);
 
 }

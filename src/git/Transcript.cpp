@@ -1,9 +1,8 @@
 #include "git/Transcript.hpp"
 
 #include "util/Encoding.hpp"
+#include "util/Guarded.hpp"
 #include "util/Text.hpp"
-
-#include <mutex>
 
 namespace git_tools {
 
@@ -13,28 +12,30 @@ constexpr size_t kMaxChars      = 200000;
 constexpr size_t kMaxEntryChars = 8000;
 
 struct TranscriptState {
-    std::mutex            mu;
     std::wstring          text;
     std::wstring          status;
     unsigned long long    total = 0;
     std::function<void()> listener;
 };
 
-TranscriptState& State() {
-    static TranscriptState state;
+Guarded<TranscriptState>& State() {
+    static Guarded<TranscriptState> state;
     return state;
 }
 
 template <typename F>
-auto Locked(F&& f) {
-    TranscriptState& s = State();
-    std::lock_guard  lock(s.mu);
-    return f(s);
+decltype(auto) Locked(F&& f) {
+    return State().Locked(std::forward<F>(f));
 }
 
 void AppendNormalized(std::wstring& dst, std::wstring_view src) {
     dst += NormalizeCRLF(src.substr(0, kMaxEntryChars));
     if (src.size() > kMaxEntryChars) dst += L"\r\n... (output truncated)\r\n";
+}
+
+std::wstring DecodeHead(std::string_view bytes) {
+    constexpr size_t kMaxUtf8Bytes = kMaxEntryChars * 4 + 1;
+    return Utf8ToWide(bytes.substr(0, kMaxUtf8Bytes));
 }
 
 std::wstring CommandName(const std::vector<std::wstring>& args) {
@@ -68,8 +69,8 @@ void NoteGitStart(const std::vector<std::wstring>& args) {
 void RecordGitRun(const std::vector<std::wstring>& args, const ProcessResult& result) {
     std::wstring entry;
     if (result.started) {
-        AppendNormalized(entry, Utf8ToWide(result.stdoutText));
-        AppendNormalized(entry, Utf8ToWide(result.stderrText));
+        AppendNormalized(entry, DecodeHead(result.stdoutText));
+        AppendNormalized(entry, DecodeHead(result.stderrText));
     } else {
         AppendNormalized(entry, result.errorMessage);
     }

@@ -10,17 +10,18 @@ namespace git_tools {
 int OpenLogWindow(const wchar_t* title, std::wstring query,
                   std::vector<std::wstring> logArgs, LogErrors errors) {
     return RunGui([&] {
-        RepoContext repo;
-        if (!OpenRepoOrReport(title, repo)) return 1;
+        const std::optional<RepoContext> repo = OpenRepoOrReport(title);
+        if (!repo) return 1;
 
-        CommitListResult lr = StartCommitLog(logArgs, repo.cwd);
-        if (!lr.errorMessage.empty()) {
+        GitResult<CommitList> log = StartCommitLog(logArgs, repo->cwd);
+        if (!log) {
             if (errors == LogErrors::Ignore) return 0;
-            ShowError(nullptr, title, lr.errorMessage);
+            ReportError(nullptr, title, log.error());
             return 1;
         }
-        if (lr.count == 0) return 0;
-        return ShowLogWindow(repo, std::move(query), std::move(logArgs), std::move(lr));
+        if (log->count == 0) return 0;
+        return ShowLogWindow(*repo, std::move(query), std::move(logArgs),
+                             std::move(*log));
     });
 }
 

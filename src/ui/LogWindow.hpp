@@ -8,6 +8,6 @@
 namespace git_tools {
 
 int ShowLogWindow(const RepoContext& repo, std::wstring query,
-                  std::vector<std::wstring> logArgs, CommitListResult log);
+                  std::vector<std::wstring> logArgs, CommitList log);
 
 }

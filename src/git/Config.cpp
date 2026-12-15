@@ -2,11 +2,11 @@
 
 #include "git/Git.hpp"
 #include "git/Parsers.hpp"
+#include "util/Guarded.hpp"
 #include "util/System.hpp"
 
 #include <algorithm>
 #include <map>
-#include <mutex>
 
 namespace git_tools {
 
@@ -16,30 +16,26 @@ constexpr std::wstring_view kSection = L"gittools.";
 
 constexpr wchar_t kDiffPagerKey[] = L"pager.diff";
 
-struct ConfigCache {
-    std::mutex                           mu;
-    std::map<std::wstring, std::wstring> entries;
-};
+using ConfigEntries = std::map<std::wstring, std::wstring>;
 
-std::map<std::wstring, std::wstring> LoadEntries() {
+ConfigEntries LoadEntries() {
     const ProcessResult r = RunGit(
         {L"config", L"--global", L"-z", L"--get-regexp", L"^gittools\\."});
-    return r.ok() ? ParseConfigSection(r.stdoutText, kSection)
-                  : std::map<std::wstring, std::wstring>();
+    return r.ok() ? ParseConfigSection(r.stdoutText, kSection) : ConfigEntries();
 }
 
-ConfigCache& Cache() {
-    static ConfigCache cache{{}, LoadEntries()};
+Guarded<ConfigEntries>& Cache() {
+    static Guarded<ConfigEntries> cache(LoadEntries());
     return cache;
 }
 
 }
 
 std::wstring ConfigGet(const std::wstring& key, const std::wstring& fallback) {
-    ConfigCache&    cache = Cache();
-    std::lock_guard lock(cache.mu);
-    const auto      it = cache.entries.find(ToLower(key));
-    return (it == cache.entries.end() || it->second.empty()) ? fallback : it->second;
+    return Cache().Locked([&](const ConfigEntries& entries) {
+        const auto it = entries.find(ToLower(key));
+        return it == entries.end() || it->second.empty() ? fallback : it->second;
+    });
 }
 
 bool ConfigGetBool(const std::wstring& key, bool fallback) {
@@ -52,23 +48,20 @@ bool ConfigGetBool(const std::wstring& key, bool fallback) {
 }
 
 int ConfigGetInt(const std::wstring& key, int fallback) {
-    long long value = 0;
-    return ParseDigits(ConfigGet(key), value) && value <= 1000000
-               ? static_cast<int>(value)
-               : fallback;
+    constexpr std::uint64_t            kMaxValue = 1000000;
+    const std::optional<std::uint64_t> value     = ParseUnsigned(ConfigGet(key));
+    return value && *value <= kMaxValue ? static_cast<int>(*value) : fallback;
 }
 
 bool ConfigSet(const std::wstring& key, const std::wstring& value) {
-    ConfigCache&       cache = Cache();
-    const std::wstring name  = ToLower(key);
-    {
-        std::lock_guard lock(cache.mu);
-        const auto      it = cache.entries.find(name);
-        if (it == cache.entries.end() ? value.empty() : it->second == value) return true;
-    }
-    if (!GlobalConfigSet(std::wstring(kSection) + key, value).ok()) return false;
-    std::lock_guard lock(cache.mu);
-    cache.entries[name] = value;
+    const std::wstring name      = ToLower(key);
+    const bool         unchanged = Cache().Locked([&](const ConfigEntries& entries) {
+        const auto it = entries.find(name);
+        return it == entries.end() ? value.empty() : it->second == value;
+    });
+    if (unchanged) return true;
+    if (!GlobalConfigSet(std::wstring(kSection) + key, value)) return false;
+    Cache().Locked([&](ConfigEntries& entries) { entries[name] = value; });
     return true;
 }
 
@@ -84,8 +77,8 @@ std::wstring GlobalConfigGet(const std::wstring& key) {
     return GitOutput({L"config", L"--global", L"--get", key});
 }
 
-ProcessResult GlobalConfigSet(const std::wstring& key, const std::wstring& value) {
-    return RunGit({L"config", L"--global", key, value});
+GitResult<> GlobalConfigSet(const std::wstring& key, const std::wstring& value) {
+    return Checked(L"git config " + key, RunGit({L"config", L"--global", key, value}));
 }
 
 bool GlobalConfigUnset(const std::wstring& key) {
@@ -122,7 +115,7 @@ bool DiffViewerInstalled() {
 bool SetDiffViewer(bool enabled) {
     if (enabled) {
         const std::wstring command = SelfCommand(kDiffViewCommand);
-        return !command.empty() && GlobalConfigSet(kDiffPagerKey, command).ok();
+        return !command.empty() && GlobalConfigSet(kDiffPagerKey, command).has_value();
     }
     const std::wstring current = GlobalConfigGet(kDiffPagerKey);
     if (!IsSelfCommand(current, kDiffViewCommand)) return true;

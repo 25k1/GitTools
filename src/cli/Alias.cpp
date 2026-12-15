@@ -48,9 +48,8 @@ int RunInstallAlias() {
             ok = false;
             continue;
         }
-        const ProcessResult r = GlobalConfigSet(AliasKey(a), L"!" + command);
-        if (!r.ok()) {
-            WriteErr(GitFailure(L"git config " + AliasKey(a), r));
+        if (const auto set = GlobalConfigSet(AliasKey(a), L"!" + command); !set) {
+            WriteErr(set.error().message);
             ok = false;
             continue;
         }

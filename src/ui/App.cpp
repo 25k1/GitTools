@@ -110,6 +110,10 @@ void ShowError(wxWindow* parent, const std::wstring& title, const std::wstring& 
     wxMessageBox(text, title, wxOK | wxICON_ERROR, parent);
 }
 
+void ReportError(wxWindow* parent, const std::wstring& title, const GitError& error) {
+    ShowError(parent, title, error.message);
+}
+
 int RunGuiInfo(const std::wstring& title, const std::wstring& text) {
     return RunGuiMessage(title, text, false);
 }

@@ -2,6 +2,7 @@
 
 #include "git/Git.hpp"
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,7 @@ std::vector<std::wstring> ArgsFrom(int argc, wchar_t** argv, int first);
 int SpawnDetachedSelf(const std::wstring&              subcommand,
                       const std::vector<std::wstring>& args);
 
-bool OpenRepoOrReport(const wchar_t* title, RepoContext& repo);
+std::optional<RepoContext> OpenRepoOrReport(const wchar_t* title);
 
 template <typename Child>
 int RunDetached(const wchar_t* subcommand, int argc, wchar_t** argv, Child&& child) {

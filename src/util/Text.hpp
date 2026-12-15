@@ -1,6 +1,10 @@
 #pragma once
 
 #include <algorithm>
+#include <array>
+#include <charconv>
+#include <cstdint>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -20,23 +24,23 @@ std::basic_string<C> TrimRight(std::basic_string_view<C> s) {
 
 }
 
-template <typename C>
-bool ParseDigits(std::basic_string_view<C> s, long long& value) {
-    constexpr long long kCap = 1LL << 40;
-    value                    = 0;
-    for (C c : s) {
-        if (c < C('0') || c > C('9')) return false;
-        value = std::min(value * 10 + (c - C('0')), kCap);
+[[nodiscard]] inline std::optional<std::uint64_t> ParseUnsigned(std::string_view s) {
+    std::uint64_t value     = 0;
+    const char*   end       = s.data() + s.size();
+    const auto [ptr, error] = std::from_chars(s.data(), end, value);
+    if (s.empty() || error != std::errc() || ptr != end) return std::nullopt;
+    return value;
+}
+
+[[nodiscard]] inline std::optional<std::uint64_t> ParseUnsigned(std::wstring_view s) {
+    constexpr size_t kMaxDigits = 20;
+    char             narrow[kMaxDigits];
+    if (s.size() > kMaxDigits) return std::nullopt;
+    for (size_t i = 0; i < s.size(); ++i) {
+        if (s[i] < L'0' || s[i] > L'9') return std::nullopt;
+        narrow[i] = static_cast<char>(s[i]);
     }
-    return !s.empty();
-}
-
-inline bool ParseDigits(std::string_view s, long long& value) {
-    return ParseDigits<char>(s, value);
-}
-
-inline bool ParseDigits(std::wstring_view s, long long& value) {
-    return ParseDigits<wchar_t>(s, value);
+    return ParseUnsigned(std::string_view(narrow, s.size()));
 }
 
 inline bool IsOneOf(std::wstring_view s, std::span<const std::wstring_view> set) {
@@ -66,6 +70,51 @@ inline std::wstring TrimRight(std::wstring_view s) {
 inline std::wstring Trim(std::wstring_view s) {
     const size_t begin = s.find_first_not_of(L" \t\r\n");
     return begin == s.npos ? std::wstring() : TrimRight(s.substr(begin));
+}
+
+template <typename C>
+class FieldReader {
+public:
+    FieldReader(std::basic_string_view<C> text, C delimiter)
+        : rest_(text), delimiter_(delimiter) {}
+
+    std::optional<std::basic_string_view<C>> Next() {
+        if (rest_.empty()) return std::nullopt;
+        const size_t                    end   = rest_.find(delimiter_);
+        const std::basic_string_view<C> field = rest_.substr(0, end);
+        rest_.remove_prefix(end == rest_.npos ? rest_.size() : end + 1);
+        return field;
+    }
+
+private:
+    std::basic_string_view<C> rest_;
+    C                         delimiter_;
+};
+
+template <size_t N, typename C>
+[[nodiscard]] std::optional<std::array<std::basic_string_view<C>, N>> SplitFields(
+    std::basic_string_view<C> text, C delimiter) {
+    static_assert(N > 0);
+    std::array<std::basic_string_view<C>, N> fields;
+    for (size_t i = 0; i + 1 < N; ++i) {
+        const size_t end = text.find(delimiter);
+        if (end == text.npos) return std::nullopt;
+        fields[i] = text.substr(0, end);
+        text.remove_prefix(end + 1);
+    }
+    fields[N - 1] = text;
+    return fields;
+}
+
+template <size_t N>
+std::wstring JoinFormat(const std::array<std::wstring_view, N>& fields,
+                        std::wstring_view                       separator) {
+    std::wstring out;
+    for (size_t i = 0; i < N; ++i) {
+        if (i) out += separator;
+        out += fields[i];
+    }
+    return out;
 }
 
 template <typename F>
@@ -122,6 +171,17 @@ inline std::wstring Join(const std::vector<std::wstring>& parts,
         out += parts[i];
     }
     return out;
+}
+
+inline bool ReplaceAll(std::wstring& text, std::wstring_view from, std::wstring_view to) {
+    if (from.empty()) return false;
+    bool replaced = false;
+    for (size_t pos = text.find(from); pos != std::wstring::npos;
+         pos        = text.find(from, pos + to.size())) {
+        text.replace(pos, from.size(), to);
+        replaced = true;
+    }
+    return replaced;
 }
 
 inline std::wstring NormalizeCRLF(std::wstring_view s) {

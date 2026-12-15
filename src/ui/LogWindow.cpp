@@ -309,8 +309,8 @@ void LogFrame::ApplyCommitDetails(CommitDetails&& details) {
     long long insertions = 0;
     long long deletions  = 0;
     for (const FileChange& fc : detail_.changes) {
-        insertions += std::max(fc.insertions, 0);
-        deletions += std::max(fc.deletions, 0);
+        insertions += fc.insertions.value;
+        deletions += fc.deletions.value;
     }
     detailStat_ = {ClampedSum(insertions), ClampedSum(deletions)};
     changes_->SetChanges(std::move(detail_.changes));
@@ -410,14 +410,14 @@ bool LogFrame::ReloadCommitList() {
     const long         keepRow = SelectedIndex();
     const std::wstring keepSha = SelectedSha();
 
-    CommitListResult lr = StartCommitLog(WithDateRange(params_.logArgs, dates_),
-                                         params_.repo.cwd,
-                                         static_cast<size_t>(keepRow + 1) + kCommitPage);
-    if (!lr.errorMessage.empty()) {
-        ShowError(this, L"Reload failed", lr.errorMessage);
+    GitResult<CommitList> log = StartCommitLog(
+        WithDateRange(params_.logArgs, dates_), params_.repo.cwd,
+        static_cast<size_t>(keepRow + 1) + kCommitPage);
+    if (!log) {
+        ReportError(this, L"Reload failed", log.error());
         return false;
     }
-    params_.loader = std::move(lr.loader);
+    params_.loader = std::move(log->loader);
     AttachLoader();
 
     if (shown_ == 0) {
@@ -462,7 +462,7 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
         }
     }
     auto diff = LoadFilesDiff(c->fullSha, paths, params_.repo.root);
-    if (!diff) return ChangesDiff{{}, c->shortSha, std::move(diff.error())};
+    if (!diff) return ChangesDiff{{}, c->shortSha, std::move(diff.error().message)};
     return ChangesDiff{std::move(*diff), c->shortSha, {}};
 }
 
@@ -492,7 +492,7 @@ void LogFrame::ShowCommitsContextMenu(const wxPoint& at) {
 }
 
 int ShowLogWindow(const RepoContext& repo, std::wstring query,
-                  std::vector<std::wstring> logArgs, CommitListResult log) {
+                  std::vector<std::wstring> logArgs, CommitList log) {
     ShowOnActiveDisplay(new LogFrame(
         {repo, std::move(query), std::move(logArgs), std::move(log.loader)}));
     return 0;

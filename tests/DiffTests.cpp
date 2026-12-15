@@ -35,15 +35,15 @@ TEST_CASE("SplitFileDiffs finds each file with its counts and kind") {
     CHECK(files[0].change.path == L"src/a.cpp");
     CHECK(files[0].change.oldPath.empty());
     CHECK(files[0].change.kind == FileChangeKind::Modified);
-    CHECK(files[0].change.insertions == 2);
-    CHECK(files[0].change.deletions == 1);
+    CHECK(files[0].change.insertions == LineCount::Of(2));
+    CHECK(files[0].change.deletions == LineCount::Of(1));
     CHECK(files[0].line == 0);
     CHECK(files[0].offset == 0);
 
     CHECK(files[1].change.path == L"new.txt");
     CHECK(files[1].change.kind == FileChangeKind::Added);
-    CHECK(files[1].change.insertions == 1);
-    CHECK(files[1].change.deletions == 0);
+    CHECK(files[1].change.insertions == LineCount::Of(1));
+    CHECK(files[1].change.deletions == LineCount::Of(0));
     CHECK(files[1].line == 10);
     CHECK(files[0].offset + files[0].length == files[1].offset);
 }
@@ -60,8 +60,8 @@ TEST_CASE("SplitFileDiffs reads renames and binary files") {
     CHECK(files[0].change.kind == FileChangeKind::Renamed);
     CHECK(files[0].change.oldPath == L"old name.txt");
     CHECK(files[0].change.path == L"new name.txt");
-    CHECK(files[1].change.insertions == -2);
-    CHECK(files[1].change.deletions == -2);
+    CHECK(files[1].change.insertions == LineCount::Binary());
+    CHECK(files[1].change.deletions == LineCount::Binary());
 }
 
 TEST_CASE("SplitFileDiffs unquotes octal-escaped paths") {
