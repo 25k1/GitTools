@@ -28,10 +28,12 @@ constexpr ColumnDef kChangeDefs[] = {
 };
 
 constexpr ColumnDef kBranchDefs[] = {
-    {kBranchName,     L"name",     L"Name",     360},
-    {kBranchState,    L"state",    L"State",    50 },
-    {kBranchUpstream, L"upstream", L"Upstream", 200},
-    {kBranchSubject,  L"subject",  L"Subject",  400},
+    {kBranchName,     L"name",     L"Name",         360},
+    {kBranchState,    L"state",    L"State",        50 },
+    {kBranchType,     L"type",     L"Type",         110},
+    {kBranchUpstream, L"upstream", L"Upstream",     200},
+    {kBranchTracking, L"tracking", L"Ahead/behind", 140},
+    {kBranchSubject,  L"subject",  L"Subject",      400},
 };
 
 template <size_t N>

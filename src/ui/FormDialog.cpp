@@ -1,10 +1,12 @@
 #include "ui/FormDialog.hpp"
 
+#include "ui/App.hpp"
 #include "ui/Widgets.hpp"
 
 #include <wx/checkbox.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
+#include <wx/textctrl.h>
 
 #include <utility>
 
@@ -75,6 +77,27 @@ bool FormDialog::Run(wxWindow* focus) {
     CentreOnParent();
     if (focus) focus->SetFocus();
     return ShowModal() == wxID_OK;
+}
+
+std::optional<std::wstring> AskText(wxWindow* owner, const wchar_t* title,
+                                    const wchar_t* label, const std::wstring& initial,
+                                    const TextCheck& problem) {
+    FormDialog dialog(owner, title);
+    auto*      edit = dialog.AddLabeled(label, [&](wxWindow* parent) {
+        return new wxTextCtrl(parent, wxID_ANY, initial);
+    });
+    edit->SetMinSize(wxSize(dialog.FromDIP(260), -1));
+    edit->SelectAll();
+    dialog.CheckBeforeOk([&] {
+        const std::wstring error = problem(edit->GetValue().ToStdWstring());
+        if (error.empty()) return true;
+        ShowError(&dialog, title, error);
+        edit->SetFocus();
+        edit->SelectAll();
+        return false;
+    });
+    if (!dialog.Run(edit)) return std::nullopt;
+    return edit->GetValue().ToStdWstring();
 }
 
 }

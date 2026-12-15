@@ -31,6 +31,10 @@ public:
     }
 
     void Cancel();
+    void Stop() {
+        Cancel();
+        worker_.Stop();
+    }
     bool Running() const { return generation_ != settled_; }
 
 private:

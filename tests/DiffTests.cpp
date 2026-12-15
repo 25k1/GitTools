@@ -108,3 +108,40 @@ TEST_CASE("MarkerWidths covers only hunk body lines") {
     };
     CHECK(MarkerWidths(lines) == std::vector<size_t>{0, 0, 0, 0, 1, 1, 1});
 }
+
+TEST_CASE("diff landmarks mark files, hunks and the start of each change block") {
+    const std::vector<std::wstring> lines = {
+        L"diff --git a/x b/x",
+        L"--- a/x",
+        L"+++ b/x",
+        L"@@ -1,4 +1,4 @@",
+        L" same",
+        L"-old",
+        L"+new",
+        L" same",
+        L"+added",
+        L"@@ -9 +9 @@",
+        L"-gone",
+        L"diff --git a/y b/y",
+        L"+++ b/y",
+        L"@@ -0,0 +1 @@",
+        L"+first",
+    };
+    const DiffLandmarks marks = FindLandmarks(lines);
+    CHECK(marks.files == std::vector<size_t>{0, 11});
+    CHECK(marks.hunks == std::vector<size_t>{3, 9, 13});
+    CHECK(marks.changes == std::vector<size_t>{5, 8, 10, 14});
+}
+
+TEST_CASE("NextLandmark moves forward and back and wraps only when asked") {
+    const std::vector<size_t> marks = {3, 9, 13};
+    CHECK(NextLandmark(marks, 0, true, false) == 3);
+    CHECK(NextLandmark(marks, 3, true, false) == 9);
+    CHECK(NextLandmark(marks, 13, true, false) == std::nullopt);
+    CHECK(NextLandmark(marks, 13, true, true) == 3);
+    CHECK(NextLandmark(marks, 9, false, false) == 3);
+    CHECK(NextLandmark(marks, 10, false, false) == 9);
+    CHECK(NextLandmark(marks, 3, false, false) == std::nullopt);
+    CHECK(NextLandmark(marks, 3, false, true) == 13);
+    CHECK(NextLandmark({}, 3, true, true) == std::nullopt);
+}

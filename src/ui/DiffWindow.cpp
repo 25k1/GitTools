@@ -12,6 +12,7 @@
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/FindDialog.hpp"
+#include "ui/FormDialog.hpp"
 #include "ui/MenuFrame.hpp"
 #include "ui/Widgets.hpp"
 
@@ -97,6 +98,10 @@ private:
     bool        EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
     void        OpenEditor(bool atLine);
     void        CopyText(bool withMarkers);
+    MenuEntries NavigateEntries();
+    void        JumpTo(const std::vector<size_t>& marks, bool forward);
+    void        GoToSourceLine(size_t line);
+    void        GoToLine();
     void        ShowContextMenu(wxPoint at);
     void        OnKeyDown(wxKeyEvent& event);
 
@@ -110,6 +115,7 @@ private:
     std::vector<std::wstring> source_;
     std::vector<size_t>       markerWidths_;
     std::vector<DisplayLine>  layout_;
+    DiffLandmarks             landmarks_;
     std::wstring              text_;
     FindParams                find_;
     BackgroundTask            task_{this};
@@ -182,7 +188,62 @@ std::vector<MenuSection> DiffFrame::Menus() {
              {L"Show + and - &markers\tCtrl+I", [this] { ToggleMarkers(); }, true, true,
               markers_},
          }},
+        {L"&Navigate", NavigateEntries()},
     };
+}
+
+MenuEntries DiffFrame::NavigateEntries() {
+    const auto jump = [this](const std::vector<size_t> DiffLandmarks::*marks,
+                             bool                                      forward) {
+        return [this, marks, forward] { JumpTo(landmarks_.*marks, forward); };
+    };
+    return {
+        {L"Next &hunk\tH", jump(&DiffLandmarks::hunks, true)},
+        {L"Previous h&unk\tShift+H", jump(&DiffLandmarks::hunks, false)},
+        {L"Next &file\tF", jump(&DiffLandmarks::files, true)},
+        {L"Previous f&ile\tShift+F", jump(&DiffLandmarks::files, false)},
+        {L"Next &change\tC", jump(&DiffLandmarks::changes, true)},
+        {L"Previous ch&ange\tShift+C", jump(&DiffLandmarks::changes, false)},
+        kMenuSeparator,
+        {L"&Go to line...\tCtrl+G", [this] { GoToLine(); }},
+    };
+}
+
+void DiffFrame::JumpTo(const std::vector<size_t>& marks, bool forward) {
+    SourcePos                   pos;
+    const size_t                line   = CaretSource(pos) ? pos.line : 0;
+    const std::optional<size_t> target = NextLandmark(
+        marks, line, forward, ConfigGetBool(kWrapAroundKey, false));
+    if (!target) {
+        wxBell();
+        return;
+    }
+    GoToSourceLine(*target);
+}
+
+void DiffFrame::GoToSourceLine(size_t line) {
+    const long at = FromSource({line, 0});
+    if (at < 0) return;
+    MoveCaret(edit_, at);
+    CheckCaretLineAndPlay();
+}
+
+void DiffFrame::GoToLine() {
+    if (source_.empty()) return;
+    SourcePos          pos;
+    const std::wstring current = std::to_wstring((CaretSource(pos) ? pos.line : 0) + 1);
+    const size_t       count   = source_.size();
+    const std::wstring range   = L"Enter a line number from 1 to " +
+                               std::to_wstring(count) + L".";
+    const auto parse = [count](const std::wstring& text) -> std::optional<size_t> {
+        const std::optional<std::uint64_t> n = ParseUnsigned(Trim(text));
+        if (!n || *n == 0 || *n > count) return std::nullopt;
+        return static_cast<size_t>(*n - 1);
+    };
+    const std::optional<std::wstring> answer = AskText(
+        this, L"Go to line", L"&Line number:", current,
+        [&](const std::wstring& text) { return parse(text) ? std::wstring() : range; });
+    if (answer) GoToSourceLine(*parse(*answer));
 }
 
 void DiffFrame::OnOptionsChanged() {
@@ -268,6 +329,7 @@ void DiffFrame::SetDiff(std::wstring_view text) {
     files_        = SplitFileDiffs(diff_);
     source_       = SourceLines(diff_);
     markerWidths_ = MarkerWidths(source_);
+    landmarks_    = FindLandmarks(source_);
     lastLine_     = -1;
     ShowDiffText();
     UpdateLineStatus(CaretLine());

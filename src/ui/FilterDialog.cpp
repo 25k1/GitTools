@@ -1,10 +1,13 @@
-#include "ui/DateFilterDialog.hpp"
+#include "ui/FilterDialog.hpp"
+
+#include "util/Text.hpp"
 
 #include "ui/App.hpp"
 #include "ui/FormDialog.hpp"
 
 #include <wx/checkbox.h>
 #include <wx/datectrl.h>
+#include <wx/textctrl.h>
 
 #include <string>
 
@@ -12,7 +15,7 @@ namespace git_tools {
 
 namespace {
 
-constexpr wchar_t kTitle[]         = L"Filter by date";
+constexpr wchar_t kTitle[]         = L"Filter";
 constexpr int     kDefaultSpanDays = 30;
 
 wxDateTime ParseDate(const std::wstring& text, const wxDateTime& fallback) {
@@ -50,15 +53,24 @@ DateBound AddBound(FormDialog& dialog, const wchar_t* check, const wchar_t* labe
 
 }
 
-bool ShowDateFilterDialog(wxWindow* owner, DateRange& range) {
+bool ShowFilterDialog(wxWindow* owner, LogFilter& filter) {
     FormDialog       dialog(owner, kTitle);
     const wxDateTime today = wxDateTime::Today();
+    const auto       text  = [](const std::wstring& value) {
+        return [&value](wxWindow* parent) {
+            auto* edit = new wxTextCtrl(parent, wxID_ANY, value);
+            edit->SetMinSize(wxSize(parent->FromDIP(260), -1));
+            return edit;
+        };
+    };
+    auto* message = dialog.AddLabeled(L"&Message contains:", text(filter.message));
+    auto* author  = dialog.AddLabeled(L"&Author:", text(filter.author));
 
     const DateBound since = AddBound(dialog, L"Filter by &start date", L"Start date:",
-                                     range.since,
+                                     filter.since,
                                      today - wxDateSpan::Days(kDefaultSpanDays));
     const DateBound until = AddBound(dialog, L"Filter by &end date", L"End date:",
-                                     range.until, today);
+                                     filter.until, today);
 
     dialog.CheckBeforeOk([&] {
         if (!since.IsSet() || !until.IsSet() ||
@@ -71,8 +83,10 @@ bool ShowDateFilterDialog(wxWindow* owner, DateRange& range) {
         return false;
     });
 
-    if (!dialog.Run(since.enabled)) return false;
-    range = {since.Value(), until.Value()};
+    message->SelectAll();
+    if (!dialog.Run(message)) return false;
+    filter = {Trim(message->GetValue().ToStdWstring()),
+              Trim(author->GetValue().ToStdWstring()), since.Value(), until.Value()};
     return true;
 }
 

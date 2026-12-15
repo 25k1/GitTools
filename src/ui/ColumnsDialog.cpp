@@ -1,5 +1,6 @@
 #include "ui/ColumnsDialog.hpp"
 
+#include "ui/Announce.hpp"
 #include "ui/App.hpp"
 #include "ui/Columns.hpp"
 #include "ui/FormDialog.hpp"
@@ -96,6 +97,7 @@ ColumnsDialog::ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts)
 
     choice_->SetSelection(0);
     ShowSet(0);
+    PrepareAnnouncements(this);
 }
 
 std::vector<ColumnLayout> ColumnsDialog::Layouts() {
@@ -156,6 +158,9 @@ void ColumnsDialog::MoveSelected(Shift shift) {
         std::rotate(at(from), at(from + 1), at(to + 1));
     RefreshRows(std::min(from, to), std::max(from, to));
     list_->SelectOnly(static_cast<long>(to));
+    Announce(list_, std::wstring(sets_[current_]->columns[layout[to].id].name) +
+                        L" moved to position " + std::to_wstring(to + 1) + L" of " +
+                        std::to_wstring(layout.size()));
 }
 
 bool ColumnsDialog::AllListsShowAColumn() {

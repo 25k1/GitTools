@@ -15,17 +15,17 @@ int RunBranchInChild() {
     const std::optional<RepoContext> repo = OpenRepoOrReport(kTitle);
     if (!repo) return 1;
 
-    GitResult<std::vector<Branch>> branches = LoadBranchList(repo->cwd);
-    if (!branches) {
-        ReportError(nullptr, kTitle, branches.error());
+    GitResult<RefList> refs = LoadRefList(repo->cwd);
+    if (!refs) {
+        ReportError(nullptr, kTitle, refs.error());
         return 1;
     }
-    if (branches->empty()) {
+    if (refs->refs.empty()) {
         ShowError(nullptr, kTitle, L"No branches.");
         return 0;
     }
     return ShowBranchWindow(
-        {L"gittools - branches - " + repo->root, repo->cwd, std::move(*branches)});
+        {L"gittools - branches - " + repo->root, *repo, std::move(*refs)});
 }
 
 }

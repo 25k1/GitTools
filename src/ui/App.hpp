@@ -20,6 +20,9 @@ void ShowError(wxWindow* parent, const std::wstring& title, const std::wstring& 
 
 void ReportError(wxWindow* parent, const std::wstring& title, const GitError& error);
 
+bool AskYesNo(wxWindow* parent, const std::wstring& title, const std::wstring& text,
+              bool defaultNo = false);
+
 int RunGuiInfo(const std::wstring& title, const std::wstring& text);
 
 int RunGuiError(const std::wstring& title, const std::wstring& text);

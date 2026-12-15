@@ -50,6 +50,9 @@ struct RepoContext {
 
 inline constexpr size_t kCommitPage = 500;
 
+[[nodiscard]] std::vector<std::wstring> StripUnsupportedLogArgs(
+    const std::vector<std::wstring>& args);
+
 class RecordStream {
 public:
     struct Sink {
@@ -71,6 +74,7 @@ public:
     void   WaitFor(size_t count);
     bool   WaitFor(size_t count, std::chrono::milliseconds timeout);
     size_t Acknowledge();
+    bool   Finished();
 
     template <typename F>
     auto Locked(F&& f) {
@@ -105,9 +109,12 @@ public:
         return stream_.WaitFor(count, timeout);
     }
     size_t       AcknowledgeCount() { return stream_.Acknowledge(); }
+    bool         Finished() { return stream_.Finished(); }
     std::wstring ErrorMessage();
 
     Commit       At(size_t i);
+    Commit       Fetch(size_t i, ProcessCanceller& cancel);
+    size_t       Loaded();
     std::wstring Sha(size_t i);
     size_t       IndexOf(std::wstring_view sha);
 
@@ -117,7 +124,7 @@ public:
 private:
     void QueueRestore(size_t i);
     void RestoreLoop();
-    void Restore(size_t i);
+    void Restore(size_t i, ProcessCanceller& cancel);
     void SealPages();
 
     CommitStore               store_;
@@ -130,6 +137,23 @@ private:
     std::function<void()>     restored_;
     Worker                    restorer_;
 };
+
+[[nodiscard]] bool CommitMatches(const Commit& c, std::wstring_view text, bool matchCase);
+
+struct CommitSearch {
+    std::optional<size_t>       from;
+    bool                        forward = true;
+    bool                        wrap    = false;
+    std::function<bool(size_t)> match;
+};
+
+[[nodiscard]] GitResult<std::wstring> ResolveCommit(const std::wstring& revision,
+                                                    const std::wstring& cwd,
+                                                    ProcessCanceller*   cancel = nullptr);
+
+[[nodiscard]] std::optional<size_t> SearchCommits(CommitLoader&       loader,
+                                                  const CommitSearch& search,
+                                                  ProcessCanceller&   cancel);
 
 struct CommitList {
     std::unique_ptr<CommitLoader> loader;
@@ -172,16 +196,20 @@ private:
 std::wstring QueryBranchLabel(const std::vector<std::wstring>& logArgs,
                               const std::wstring&              cwd);
 
-struct DateRange {
+struct LogFilter {
+    std::wstring message;
+    std::wstring author;
     std::wstring since;
     std::wstring until;
 
-    bool empty() const { return since.empty() && until.empty(); }
-    bool operator==(const DateRange&) const = default;
+    bool empty() const {
+        return message.empty() && author.empty() && since.empty() && until.empty();
+    }
+    bool operator==(const LogFilter&) const = default;
 };
 
-std::vector<std::wstring> WithDateRange(std::vector<std::wstring> logArgs,
-                                        const DateRange&          range);
+[[nodiscard]] std::vector<std::wstring> WithFilter(std::vector<std::wstring> logArgs,
+                                                   const LogFilter&          filter);
 
 inline std::vector<std::wstring> RangeLogArgs(const std::wstring& oldSha,
                                               const std::wstring& newSha) {
@@ -222,9 +250,34 @@ std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd)
     const std::wstring& sha, const std::vector<std::wstring>& paths,
     const std::wstring& cwd, ProcessCanceller* cancel = nullptr);
 
-[[nodiscard]] GitResult<std::vector<Branch>> LoadBranchList(const std::wstring& cwd);
+[[nodiscard]] std::wstring DescribeTracking(std::wstring_view upstream,
+                                            std::wstring_view track,
+                                            std::wstring_view state);
+
+void SortRefs(std::vector<RefInfo>& refs);
+
+[[nodiscard]] std::wstring RemoteOf(const RefInfo& ref);
+[[nodiscard]] std::wstring RemoteBranchOf(const RefInfo& ref);
+[[nodiscard]] std::wstring DefaultPushRemote(const RefList& list);
+
+[[nodiscard]] GitResult<RefList> LoadRefList(const std::wstring& cwd);
 
 [[nodiscard]] GitResult<> CheckoutBranch(const std::wstring& name,
                                          const std::wstring& cwd);
+[[nodiscard]] GitResult<> TrackRemoteBranch(const RefInfo&      remote,
+                                            const std::wstring& cwd);
+[[nodiscard]] GitResult<> DetachAt(const RefInfo& ref, const std::wstring& cwd);
+[[nodiscard]] GitResult<> CreateBranch(const std::wstring& name,
+                                       const std::wstring& start, bool switchTo,
+                                       const std::wstring& cwd);
+[[nodiscard]] GitResult<> DeleteBranch(const std::wstring& name, bool force,
+                                       const std::wstring& cwd);
+[[nodiscard]] GitResult<> DeleteTag(const std::wstring& name, const std::wstring& cwd);
+[[nodiscard]] GitResult<> DeleteRemoteBranch(const RefInfo&      remote,
+                                             const std::wstring& cwd);
+[[nodiscard]] GitResult<> CreateTag(const std::wstring& name, const std::wstring& target,
+                                    const std::wstring& message, const std::wstring& cwd);
+[[nodiscard]] GitResult<> PushTag(const std::wstring& remote, const std::wstring& name,
+                                  const std::wstring& cwd);
 
 }

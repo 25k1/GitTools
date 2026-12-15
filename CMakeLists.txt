@@ -583,7 +583,7 @@ add_executable(gittools
     src/ui/ChangeList.cpp
     src/ui/Columns.cpp
     src/ui/ColumnsDialog.cpp
-    src/ui/DateFilterDialog.cpp
+    src/ui/FilterDialog.cpp
     src/ui/DiffListWindow.cpp
     src/ui/DiffWindow.cpp
     src/ui/FindDialog.cpp

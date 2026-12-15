@@ -9,13 +9,17 @@
 #include "ui/BackgroundTask.hpp"
 #include "ui/ChangeList.hpp"
 #include "ui/Columns.hpp"
-#include "ui/DateFilterDialog.hpp"
+#include "ui/FilterDialog.hpp"
+#include "ui/FindDialog.hpp"
+#include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 
 #include <wx/panel.h>
+#include <wx/statusbr.h>
 #include <wx/timer.h>
+#include <wx/utils.h>
 
 #include <algorithm>
 #include <limits>
@@ -33,7 +37,7 @@ struct LogWindowParams {
     RepoContext                   repo;
     std::wstring                  query;
     std::vector<std::wstring>     logArgs;
-    std::unique_ptr<CommitLoader> loader;
+    std::shared_ptr<CommitLoader> loader;
 };
 
 bool QueryMentions(const std::wstring& query, const std::wstring& name) {
@@ -50,6 +54,7 @@ bool QueryMentions(const std::wstring& query, const std::wstring& name) {
 }
 
 constexpr size_t  kCachedRows       = 2048;
+constexpr int     kStatusWidths[]   = {-3, -1};
 constexpr wchar_t kLoadingSubject[] = L"loading...";
 
 bool LineCountsShown() {
@@ -62,18 +67,22 @@ int ClampedSum(long long value) {
     return static_cast<int>(std::min<long long>(value, std::numeric_limits<int>::max()));
 }
 
-std::wstring DescribeDates(const DateRange& dates) {
+std::wstring DescribeFilter(const LogFilter& filter) {
     std::vector<std::wstring> parts;
-    if (!dates.since.empty()) parts.push_back(L"from " + dates.since);
-    if (!dates.until.empty()) parts.push_back(L"to " + dates.until);
-    return Join(parts, L" ");
+    if (!filter.message.empty()) parts.push_back(L"message \"" + filter.message + L"\"");
+    if (!filter.author.empty()) parts.push_back(L"author \"" + filter.author + L"\"");
+    std::vector<std::wstring> dates;
+    if (!filter.since.empty()) dates.push_back(L"from " + filter.since);
+    if (!filter.until.empty()) dates.push_back(L"to " + filter.until);
+    if (!dates.empty()) parts.push_back(Join(dates, L" "));
+    return Join(parts, L", ");
 }
 
-std::wstring ComposeTitle(const LogWindowParams& p, const DateRange& dates,
+std::wstring ComposeTitle(const LogWindowParams& p, const LogFilter& filter,
                           const std::wstring& branch) {
     std::wstring t = L"gittools";
     if (!p.query.empty()) t += L" - " + p.query;
-    if (!dates.empty()) t += L" - " + DescribeDates(dates);
+    if (!filter.empty()) t += L" - " + DescribeFilter(filter);
     if (!branch.empty() && !QueryMentions(p.query, branch)) t += L" - " + branch;
     if (!p.repo.root.empty()) t += L" - " + p.repo.root;
     return t;
@@ -118,6 +127,7 @@ private:
     void OnDetailLoaded(int token, const std::shared_ptr<CommitDetails>& details);
 
     void AttachLoader();
+    void UpdatePosition();
     void OnPagesRestored();
     bool WantsCommitStats() const;
     void StartStats();
@@ -129,11 +139,17 @@ private:
         std::optional<std::wstring> branch;
     };
 
-    void StartReload(DateRange dates, bool refreshBranch);
-    void FinishReload(Reloaded r, const DateRange& dates, const std::wstring& keepSha);
+    void StartReload(LogFilter filter, bool refreshBranch);
+    void FinishReload(Reloaded r, const LogFilter& filter, const std::wstring& keepSha);
 
-    void EditDateFilter();
-    void ApplyDateFilter(DateRange dates);
+    void OpenFindDialog();
+    void FindAgain(bool forward);
+    void StartFind(bool forward);
+    void GoToCommit();
+    void ShowFound(size_t row);
+
+    void EditFilter();
+    void ApplyFilter(LogFilter filter);
 
     std::optional<ChangesDiff> DiffOfChanges(const std::vector<size_t>& rows) const;
     std::wstring               CommitText(const Commit& c, CommitPart part) const;
@@ -154,12 +170,14 @@ private:
     wxTimer                            loadTimer_;
     int                                debounceMs_  = DebounceMs();
     bool                               loadPending_ = false;
-    DateRange                          dates_;
+    LogFilter                          filter_;
     std::wstring                       branchLabel_;
     mutable RowCache<Commit>           rows_{kCachedRows};
     CommitDetailsLoader                detailLoader_;
     BackgroundTask                     reload_{this};
     BackgroundTask                     copier_{this};
+    FindParams                         find_;
+    BackgroundTask                     finder_{this};
 };
 
 LogFrame::LogFrame(LogWindowParams params)
@@ -171,8 +189,12 @@ LogFrame::LogFrame(LogWindowParams params)
           }) {
     RefreshBranchLabel();
     UpdateTitle();
+    GetStatusBar()->SetFieldsCount(2, kStatusWidths);
     Track(reload_);
     Track(copier_);
+    Track(finder_);
+    find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
+    find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
 
     wxPanel* panel = Panel();
     AddLabel(L"&Commits");
@@ -196,6 +218,7 @@ LogFrame::LogFrame(LogWindowParams params)
             RequestCommitsNear(row);
             ScheduleCommitLoad();
         }
+        UpdatePosition();
     });
     commits_->WhenRowsNeeded([this](long lastRow) { RequestCommitsNear(lastRow); });
     commits_->WhenContextMenu(
@@ -209,6 +232,7 @@ LogFrame::LogFrame(LogWindowParams params)
 
 LogFrame::~LogFrame() {
     loadTimer_.Stop();
+    finder_.Stop();
     stats_.reset();
     params_.loader.reset();
     detailLoader_.Stop();
@@ -217,19 +241,27 @@ LogFrame::~LogFrame() {
 std::vector<MenuSection> LogFrame::Menus() {
     return {
         {L"&File", FileMenu(changes_->FileEntries())},
-        {L"&Edit", AppendGroup(CommitEntries(), changes_->EditEntries())},
+        {L"&Edit",
+         AppendGroup(AppendGroup(CommitEntries(), changes_->EditEntries()),
+         {
+                         {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
+                         {L"Find &next\tF3", [this] { FindAgain(true); }},
+                         {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
+                         {L"&Go to commit...\tCtrl+G", [this] { GoToCommit(); }},
+                     })},
         {L"&View",
          {
              {L"&Refresh\tF5", [this] { Reload(); }},
              kMenuSeparator,
-             {L"Filter by &date...\tCtrl+D", [this] { EditDateFilter(); }},
-             {L"&Clear date filter\tCtrl+Shift+D", [this] { ApplyDateFilter({}); },
-              !dates_.empty()},
+             {L"&Filter...\tCtrl+D", [this] { EditFilter(); }},
+             {L"&Clear filter\tCtrl+Shift+D", [this] { ApplyFilter({}); },
+              !filter_.empty()},
          }},
     };
 }
 
 std::wstring LogFrame::StatusText() const {
+    if (finder_.Running()) return L"Searching...";
     return loadPending_ ? std::wstring(L"git show - running") : ToolFrame::StatusText();
 }
 
@@ -305,7 +337,7 @@ void LogFrame::RefreshBranchLabel() {
 }
 
 void LogFrame::UpdateTitle() {
-    SetTitle(ComposeTitle(params_, dates_, branchLabel_));
+    SetTitle(ComposeTitle(params_, filter_, branchLabel_));
 }
 
 void LogFrame::ShowCommitMessage() {
@@ -374,6 +406,7 @@ void LogFrame::AttachLoader() {
     params_.loader->Notify([this] { CallAfter([this] { AppendLoadedCommits(); }); });
     params_.loader->WhenRestored([this] { CallAfter([this] { OnPagesRestored(); }); });
     commits_->ResetRows(shown_);
+    UpdatePosition();
     StartStats();
 }
 
@@ -391,7 +424,7 @@ void LogFrame::StartStats() {
     statsBlankRow_ = -1;
     if (!WantsCommitStats()) return;
     stats_ = std::make_unique<CommitStatsLoader>(
-        WithDateRange(params_.logArgs, dates_), params_.repo.cwd,
+        WithFilter(params_.logArgs, filter_), params_.repo.cwd,
         std::chrono::milliseconds(StatsWaitMs()));
     if (const long row = SelectedIndex(); row >= 0) {
         stats_->Request(static_cast<size_t>(row) + 1 + kCommitPage);
@@ -412,9 +445,21 @@ void LogFrame::OnStatsLoaded() {
 void LogFrame::AppendLoadedCommits() {
     if (!params_.loader) return;
     const size_t count = params_.loader->AcknowledgeCount();
-    if (count == shown_) return;
-    shown_ = count;
-    commits_->SetRowCount(shown_);
+    if (count != shown_) {
+        shown_ = count;
+        commits_->SetRowCount(shown_);
+    }
+    UpdatePosition();
+}
+
+void LogFrame::UpdatePosition() {
+    const std::wstring total = std::to_wstring(shown_) +
+                               (params_.loader && !params_.loader->Finished() ? L"+"
+                                                                              : L"");
+    const long row = SelectedIndex();
+    SetStatusText(row < 0 ? total + L" commits"
+                          : L"commit " + std::to_wstring(row + 1) + L" of " + total,
+                  1);
 }
 
 void LogFrame::RequestCommitsNear(long row) {
@@ -426,36 +471,38 @@ void LogFrame::RequestCommitsNear(long row) {
     }
 }
 
-void LogFrame::StartReload(DateRange dates, bool refreshBranch) {
+void LogFrame::StartReload(LogFilter filter, bool refreshBranch) {
     const size_t first = static_cast<size_t>(SelectedIndex() + 1) + kCommitPage;
     reload_.Run(
-        [args = WithDateRange(params_.logArgs, dates), logArgs = params_.logArgs,
+        [args = WithFilter(params_.logArgs, filter), logArgs = params_.logArgs,
          cwd = params_.repo.cwd, first, refreshBranch](ProcessCanceller& cancel) {
         Reloaded r{StartCommitLog(args, cwd, first, &cancel), std::nullopt};
         if (refreshBranch && r.log) r.branch = QueryBranchLabel(logArgs, cwd);
         return r;
     },
-        [this, dates, keepSha = SelectedSha()](Reloaded r) {
-        FinishReload(std::move(r), dates, keepSha);
+        [this, filter, keepSha = SelectedSha()](Reloaded r) {
+        FinishReload(std::move(r), filter, keepSha);
     });
 }
 
-void LogFrame::FinishReload(Reloaded r, const DateRange& dates,
+void LogFrame::FinishReload(Reloaded r, const LogFilter& filter,
                             const std::wstring& keepSha) {
     if (!r.log) {
         ReportError(this, L"Reload failed", r.log.error());
         return;
     }
-    const bool filterChanged = dates != dates_;
-    dates_                   = dates;
+    const bool filterChanged = filter != filter_;
+    filter_                  = filter;
     if (r.branch) branchLabel_ = std::move(*r.branch);
     UpdateTitle();
+    finder_.Cancel();
+    RefreshStatus();
     params_.loader = std::move(r.log->loader);
     AttachLoader();
 
     if (shown_ == 0) {
         ClearDetailPanes();
-        if (filterChanged) Announce(commits_, L"No commits in the selected date range");
+        if (filterChanged) Announce(commits_, L"No commits match the filter");
         return;
     }
     const size_t found = params_.loader->IndexOf(keepSha);
@@ -463,13 +510,86 @@ void LogFrame::FinishReload(Reloaded r, const DateRange& dates,
     ReloadSelectedCommit();
 }
 
-void LogFrame::EditDateFilter() {
-    DateRange dates = dates_;
-    if (ShowDateFilterDialog(this, dates)) ApplyDateFilter(std::move(dates));
+void LogFrame::OpenFindDialog() {
+    if (ShowFindDialog(this, find_)) StartFind(true);
 }
 
-void LogFrame::ApplyDateFilter(DateRange dates) {
-    if (dates != dates_) StartReload(std::move(dates), false);
+void LogFrame::FindAgain(bool forward) {
+    if (find_.what.empty())
+        OpenFindDialog();
+    else
+        StartFind(forward);
+}
+
+void LogFrame::StartFind(bool forward) {
+    if (!params_.loader) return;
+    const long   row = SelectedIndex();
+    CommitSearch search{row < 0 ? std::nullopt : std::optional<size_t>(row),
+                        forward,
+                        find_.wrapAround,
+                        {}};
+    finder_.Run(
+        [loader = params_.loader, search, what = find_.what,
+         matchCase = find_.matchCase](ProcessCanceller& cancel) mutable {
+        search.match = [&](size_t i) {
+            return CommitMatches(loader->Fetch(i, cancel), what, matchCase);
+        };
+        return SearchCommits(*loader, search, cancel);
+    },
+        [this](std::optional<size_t> found) {
+        RefreshStatus();
+        if (found)
+            ShowFound(*found);
+        else
+            wxBell();
+    });
+    RefreshStatus();
+}
+
+void LogFrame::GoToCommit() {
+    if (!params_.loader) return;
+    const std::optional<std::wstring> revision = AskText(
+        this, L"Go to commit", L"&Revision:", {}, [](const std::wstring& text) {
+        return Trim(text).empty() ? std::wstring(L"Enter a revision.") : std::wstring();
+    });
+    if (!revision) return;
+    finder_.Run(
+        [loader = params_.loader, revision = Trim(*revision),
+         cwd = params_.repo.cwd](ProcessCanceller& cancel) -> GitResult<size_t> {
+        const GitResult<std::wstring> sha = ResolveCommit(revision, cwd, &cancel);
+        if (!sha) return std::unexpected(sha.error());
+        const std::optional<size_t> found = SearchCommits(
+            *loader,
+            {std::nullopt, true, false, [&](size_t i) { return loader->Sha(i) == *sha; }},
+            cancel);
+        if (!found) {
+            return std::unexpected(
+                GitError{L"Commit " + revision + L" is not in this log."});
+        }
+        return *found;
+    },
+        [this](const GitResult<size_t>& found) {
+        RefreshStatus();
+        if (found)
+            ShowFound(*found);
+        else
+            ReportError(this, L"Go to commit", found.error());
+    });
+    RefreshStatus();
+}
+
+void LogFrame::ShowFound(size_t row) {
+    if (row >= shown_) AppendLoadedCommits();
+    if (row < shown_) commits_->SelectOnly(static_cast<long>(row));
+}
+
+void LogFrame::EditFilter() {
+    LogFilter filter = filter_;
+    if (ShowFilterDialog(this, filter)) ApplyFilter(std::move(filter));
+}
+
+void LogFrame::ApplyFilter(LogFilter filter) {
+    if (filter != filter_) StartReload(std::move(filter), false);
 }
 
 std::optional<ChangesDiff> LogFrame::DiffOfChanges(
@@ -534,7 +654,7 @@ MenuEntries LogFrame::CommitEntries() {
 }
 
 void LogFrame::Reload() {
-    StartReload(dates_, true);
+    StartReload(filter_, true);
 }
 
 }

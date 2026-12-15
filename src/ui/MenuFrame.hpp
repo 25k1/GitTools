@@ -41,6 +41,7 @@ protected:
     virtual std::vector<MenuSection> Menus() = 0;
     virtual MenuEntries              WindowEntries();
     virtual void                     OnOptionsChanged() {}
+    virtual void                     OnTasksCancelled() {}
 
 private:
     struct Command {

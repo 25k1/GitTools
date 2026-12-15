@@ -3,6 +3,7 @@
 #include "git/Types.hpp"
 
 #include <cstddef>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -32,5 +33,16 @@ DiffLocation LocateInDiff(std::wstring_view text, const std::vector<FileDiff>& f
 std::vector<size_t> MarkerWidths(const std::vector<std::wstring>& lines);
 
 int LineInFile(const DiffLocation& loc, const std::wstring& path);
+
+struct DiffLandmarks {
+    std::vector<size_t> files;
+    std::vector<size_t> hunks;
+    std::vector<size_t> changes;
+};
+
+[[nodiscard]] DiffLandmarks FindLandmarks(const std::vector<std::wstring>& lines);
+
+[[nodiscard]] std::optional<size_t> NextLandmark(const std::vector<size_t>& marks,
+                                                 size_t line, bool forward, bool wrap);
 
 }
