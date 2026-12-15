@@ -29,6 +29,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <cstdint>
 #include <cstring>
@@ -45,6 +46,8 @@
 namespace git_tools {
 
 namespace {
+
+constexpr auto kReopenDelay = std::chrono::seconds(2);
 
 std::wstring DeviceId(const ma_context& context, const ma_device_id& id) {
 #ifdef _WIN32
@@ -102,7 +105,7 @@ public:
     }
 
     void Play(const std::wstring& device, Sound sound, float volume) {
-        if (open_ && lost_.load()) Close();
+        if (open_ && (lost_.load() || !ma_device_is_started(&device_))) Close();
         if (!Open(device)) return;
         if (Clip(sound).empty()) return;
         ma_device_set_master_volume(&device_, volume);
@@ -122,7 +125,6 @@ public:
         if (open_) ma_device_uninit(&device_);
         if (contextReady_) ma_context_uninit(&context_);
         open_         = false;
-        failed_       = false;
         contextReady_ = false;
         state_.store(0);
         for (std::vector<float>& clip : clips_) clip.clear();
@@ -148,8 +150,20 @@ private:
     }
 
     bool Open(const std::wstring& wanted) {
-        if (open_ || failed_) return open_;
-        failed_ = true;
+        if (open_) return true;
+        const auto now = std::chrono::steady_clock::now();
+        if (failedAt_ && now - *failedAt_ < kReopenDelay) return false;
+        if (!TryOpen(wanted)) {
+            failedAt_ = now;
+            if (contextReady_) ma_context_uninit(&context_);
+            contextReady_ = false;
+            return false;
+        }
+        failedAt_.reset();
+        return true;
+    }
+
+    bool TryOpen(const std::wstring& wanted) {
         if (!EnsureContext()) return false;
 
         ma_device_id id{};
@@ -177,8 +191,7 @@ private:
             return false;
         }
         lost_.store(false);
-        open_   = true;
-        failed_ = false;
+        open_ = true;
         return true;
     }
 
@@ -205,14 +218,14 @@ private:
             seen, next >= samples.size() ? 0 : Pack(clip, next));
     }
 
-    ma_context                                  context_{};
-    ma_device                                   device_{};
-    bool                                        contextReady_ = false;
-    bool                                        open_         = false;
-    bool                                        failed_       = false;
-    std::array<std::vector<float>, kSoundCount> clips_;
-    std::atomic<uint64_t>                       state_{0};
-    std::atomic<bool>                           lost_{false};
+    ma_context                                           context_{};
+    ma_device                                            device_{};
+    bool                                                 contextReady_ = false;
+    bool                                                 open_         = false;
+    std::optional<std::chrono::steady_clock::time_point> failedAt_;
+    std::array<std::vector<float>, kSoundCount>          clips_;
+    std::atomic<uint64_t>                                state_{0};
+    std::atomic<bool>                                    lost_{false};
 };
 
 class AudioThread {
