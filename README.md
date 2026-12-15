@@ -29,7 +29,7 @@ build.bat
 
 ### Linux
 
-Requires CMake, GCC 11+ or Clang 14+, pkg-config and the GTK 3 and zlib development packages. On Debian or Ubuntu:
+Requires CMake, GCC 13+ or Clang 19+, pkg-config and the GTK 3 and zlib development packages. On Debian or Ubuntu:
 
 ```
 sudo apt install build-essential cmake ninja-build pkg-config libgtk-3-dev zlib1g-dev
@@ -42,6 +42,8 @@ To stamp a version into the binary (`--version`, and the file properties on Wind
 build.bat Release clean -DGITTOOLS_VERSION=1.2.3
 ./build.sh Release clean -DGITTOOLS_VERSION=1.2.3
 ```
+
+Add `test` to also build and run the unit tests (`build.bat test`, `./build.sh test`).
 
 ## Install
 

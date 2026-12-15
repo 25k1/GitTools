@@ -1,0 +1,13 @@
+add_executable(gittools_tests
+    Main.cpp
+    CommitStoreTests.cpp
+    DiffTests.cpp
+    EncodingTests.cpp
+    ProcessTests.cpp
+    TextTests.cpp
+)
+gittools_configure_target(gittools_tests)
+target_include_directories(gittools_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
+target_compile_definitions(gittools_tests PRIVATE DOCTEST_CONFIG_NO_EXCEPTIONS_BUT_WITH_ALL_ASSERTS)
+target_link_libraries(gittools_tests PRIVATE gittools_core)
+add_test(NAME gittools_tests COMMAND gittools_tests)
