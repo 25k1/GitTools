@@ -1,3 +1,4 @@
+#include "git/Config.hpp"
 #include "git/Diff.hpp"
 
 #include "ui/DiffListWindow.hpp"
@@ -32,7 +33,6 @@ public:
 
 protected:
     std::vector<MenuSection> Menus() override;
-    void                     OnOptionsChanged() override { list_->ApplyColumnLayout(); }
 
 private:
     std::optional<ChangesDiff> DiffOf(const std::vector<size_t>& rows) const;
@@ -43,7 +43,7 @@ private:
 };
 
 DiffListFrame::DiffListFrame(DiffListParams params, std::vector<FileDiff> files)
-    : MenuFrame(nullptr, ListTitle(params.origin), wxSize(900, 560)),
+    : MenuFrame(nullptr, ListTitle(params.origin), wxSize(900, 560), kDiffListWindowKey),
       params_(std::move(params)),
       files_(std::move(files)) {
     auto*     panel = new wxPanel(this);
@@ -62,15 +62,14 @@ DiffListFrame::DiffListFrame(DiffListParams params, std::vector<FileDiff> files)
     sizer->Add(list_, 1, wxEXPAND | wxALL, gap);
     panel->SetSizer(sizer);
 
-    BuildMenus();
     list_->SelectOnly(0);
-    SetInitialFocus(list_);
+    Finish(list_);
 }
 
 std::vector<MenuSection> DiffListFrame::Menus() {
     return {
-        {L"&File", WithFileCommands(list_->FileEntries())},
-        {L"&Edit", list_->EditEntries()                  },
+        {L"&File", FileMenu(list_->FileEntries())},
+        {L"&Edit", list_->EditEntries()          },
     };
 }
 
@@ -92,7 +91,7 @@ void ShowDiffList(DiffListParams params) {
                                  std::move(params.workTree)});
         return;
     }
-    ShowOnActiveDisplay(new DiffListFrame(std::move(params), std::move(files)));
+    (new DiffListFrame(std::move(params), std::move(files)))->Present();
 }
 
 }

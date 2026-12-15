@@ -2,10 +2,8 @@
 
 #include <wx/accel.h>
 #include <wx/checkbox.h>
-#include <wx/dialog.h>
 #include <wx/event.h>
 #include <wx/menu.h>
-#include <wx/sizer.h>
 #include <wx/window.h>
 
 #include <cwchar>
@@ -14,9 +12,9 @@
 
 namespace git_tools {
 
-void BindKey(wxWindow* window, int key, int modifiers, std::function<void()> action,
-             const wxEventTypeTag<wxKeyEvent>& type) {
-    window->Bind(type, [key, modifiers, action = std::move(action)](wxKeyEvent& event) {
+void BindKey(wxWindow* window, int key, int modifiers, std::function<void()> action) {
+    window->Bind(wxEVT_KEY_DOWN,
+                 [key, modifiers, action = std::move(action)](wxKeyEvent& event) {
         if (IsKey(event, key, modifiers))
             action();
         else
@@ -36,18 +34,25 @@ namespace {
 
 constexpr int kPopupFirstId = wxID_HIGHEST + 2000;
 
-bool MatchesShortcut(const wxKeyEvent& event, const MenuEntry& entry) {
-    wxAcceleratorEntry accel;
-    if (!entry.text || !std::wcschr(entry.text, L'\t') || !accel.FromString(entry.text)) {
-        return false;
-    }
-    const int flags     = accel.GetFlags();
-    const int modifiers = ((flags & wxACCEL_CTRL) ? wxMOD_CONTROL : 0) |
-                          ((flags & wxACCEL_SHIFT) ? wxMOD_SHIFT : 0) |
-                          ((flags & wxACCEL_ALT) ? wxMOD_ALT : 0);
-    return IsKey(event, accel.GetKeyCode(), modifiers);
 }
 
+std::optional<Shortcut> ParseShortcut(const wchar_t* text) {
+    wxAcceleratorEntry accel;
+    if (!text || !std::wcschr(text, L'\t') || !accel.FromString(text)) {
+        return std::nullopt;
+    }
+    const int flags = accel.GetFlags();
+    return Shortcut{accel.GetKeyCode(), ((flags & wxACCEL_CTRL) ? wxMOD_CONTROL : 0) |
+                                            ((flags & wxACCEL_SHIFT) ? wxMOD_SHIFT : 0) |
+                                            ((flags & wxACCEL_ALT) ? wxMOD_ALT : 0)};
+}
+
+bool FocusWithin(const wxWindow* scope) {
+    for (const wxWindow* w = wxWindow::FindFocus(); w; w = w->GetParent()) {
+        if (w == scope) return true;
+        if (w->IsTopLevel()) break;
+    }
+    return false;
 }
 
 wxMenu* BuildMenu(std::span<const MenuEntry> entries, int firstId) {
@@ -80,17 +85,6 @@ bool RunMenuEntry(std::span<const MenuEntry> entries, int index) {
     return true;
 }
 
-int FindShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
-    for (size_t i = 0; i < entries.size(); ++i) {
-        if (MatchesShortcut(event, entries[i])) return static_cast<int>(i);
-    }
-    return -1;
-}
-
-bool RunShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
-    return RunMenuEntry(entries, FindShortcut(event, entries));
-}
-
 void ShowPopupMenu(wxWindow* owner, const wxPoint& at,
                    std::span<const MenuEntry> entries) {
     const std::unique_ptr<wxMenu> menu(BuildMenu(entries, kPopupFirstId));
@@ -98,24 +92,10 @@ void ShowPopupMenu(wxWindow* owner, const wxPoint& at,
                  owner->GetPopupMenuSelectionFromUser(*menu, at) - kPopupFirstId);
 }
 
-wxSizer* LabeledRow(wxWindow* label, wxWindow* control, int gap) {
-    auto* row = new wxBoxSizer(wxHORIZONTAL);
-    row->Add(label, 0, wxALIGN_CENTER_VERTICAL | wxRIGHT, gap);
-    row->Add(control, 1, wxALIGN_CENTER_VERTICAL);
-    return row;
-}
-
 wxCheckBox* CreateCheckBox(wxWindow* parent, const wchar_t* label, bool value) {
     auto* box = new wxCheckBox(parent, wxID_ANY, label);
     box->SetValue(value);
     return box;
-}
-
-void FinishDialog(wxDialog& dialog, wxSizer* sizer, int gap) {
-    sizer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL,
-               gap);
-    dialog.SetSizerAndFit(sizer);
-    dialog.CentreOnParent();
 }
 
 wxTextCtrl* CreateReadOnlyText(wxWindow* parent, long extraStyle) {

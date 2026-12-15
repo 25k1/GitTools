@@ -100,7 +100,7 @@ private:
 };
 
 DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
-    : MenuFrame(owner, params.title, wxSize(1030, 780)),
+    : MenuFrame(owner, params.title, wxSize(1030, 780), kDiffWindowKey),
       diff_(SeparateFileDiffs(params.diffText)),
       workTree_(params.workTree),
       files_(SplitFileDiffs(diff_)) {
@@ -127,7 +127,6 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
     sizer->Add(edit_, 1, wxEXPAND);
     SetSizer(sizer);
 
-    BuildMenus();
     PrepareAnnouncements(this);
     edit_->Bind(wxEVT_KEY_DOWN, &DiffFrame::OnKeyDown, this);
     edit_->Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent& event) {
@@ -137,7 +136,7 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
         event.Skip();
         CallAfter([this] { CheckCaretLineAndPlay(); });
     });
-    SetInitialFocus(edit_);
+    Finish(edit_);
 }
 
 DiffFrame::~DiffFrame() {
@@ -146,7 +145,7 @@ DiffFrame::~DiffFrame() {
 
 std::vector<MenuSection> DiffFrame::Menus() {
     return {
-        {L"&File", WithFileCommands(EditorEntries())},
+        {L"&File", FileMenu(EditorEntries())},
         {L"&Edit",
          AppendGroup(CopyEntries(),
          {
@@ -428,7 +427,7 @@ void DiffFrame::ShowContextMenu(wxPoint at) {
 
 void DiffFrame::OnKeyDown(wxKeyEvent& event) {
     const int key = event.GetKeyCode();
-    if (key == WXK_TAB || HandleShortcut(event)) return;
+    if (key == WXK_TAB) return;
     if (IsKey(event, WXK_HOME)) {
         GoHome();
         return;
@@ -441,12 +440,11 @@ void DiffFrame::OnKeyDown(wxKeyEvent& event) {
 
 void ShowDiffWindow(wxWindow* owner, const DiffWindowParams& params) {
     auto* frame = new DiffFrame(owner, params);
-    if (!owner) {
-        ShowOnActiveDisplay(frame);
-        return;
+    if (owner) {
+        frame->RunModal();
+    } else {
+        frame->Present();
     }
-    frame->CentreOnParent();
-    frame->RunModal();
 }
 
 }

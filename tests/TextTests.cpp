@@ -2,6 +2,7 @@
 
 #include <doctest/doctest.h>
 
+#include <climits>
 #include <string>
 #include <vector>
 
@@ -107,4 +108,18 @@ TEST_CASE("ReplaceAll replaces every occurrence without rescanning replacements"
     CHECK(text == L"a%1b -n a%1b");
     CHECK_FALSE(ReplaceAll(text, L"%X", L"y"));
     CHECK_FALSE(ReplaceAll(text, L"", L"y"));
+}
+
+TEST_CASE("ParseInt accepts the whole int range and nothing else") {
+    CHECK(ParseInt(L"0") == 0);
+    CHECK(ParseInt(L"-15") == -15);
+    CHECK(ParseInt(L"2147483647") == 2147483647);
+    CHECK(ParseInt(L"-2147483648") == INT_MIN);
+    CHECK_FALSE(ParseInt(L"2147483648"));
+    CHECK_FALSE(ParseInt(L"-2147483649"));
+    CHECK_FALSE(ParseInt(L""));
+    CHECK_FALSE(ParseInt(L"-"));
+    CHECK_FALSE(ParseInt(L"+1"));
+    CHECK_FALSE(ParseInt(L"--1"));
+    CHECK_FALSE(ParseInt(L"1 "));
 }

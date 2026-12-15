@@ -3,6 +3,7 @@
 #include <algorithm>
 #include <array>
 #include <charconv>
+#include <climits>
 #include <cstdint>
 #include <optional>
 #include <span>
@@ -41,6 +42,17 @@ std::basic_string<C> TrimRight(std::basic_string_view<C> s) {
         narrow[i] = static_cast<char>(s[i]);
     }
     return ParseUnsigned(std::string_view(narrow, s.size()));
+}
+
+[[nodiscard]] inline std::optional<int> ParseInt(std::wstring_view s) {
+    const bool negative = s.starts_with(L'-');
+    if (negative) s.remove_prefix(1);
+    const std::optional<std::uint64_t> magnitude = ParseUnsigned(s);
+    const std::uint64_t                limit     = negative ? std::uint64_t{1} + INT_MAX
+                                                            : std::uint64_t{INT_MAX};
+    if (!magnitude || *magnitude > limit) return std::nullopt;
+    return negative ? static_cast<int>(-static_cast<std::int64_t>(*magnitude))
+                    : static_cast<int>(*magnitude);
 }
 
 inline bool IsOneOf(std::wstring_view s, std::span<const std::wstring_view> set) {

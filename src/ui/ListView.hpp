@@ -8,6 +8,7 @@
 
 #include <cstddef>
 #include <functional>
+#include <optional>
 #include <string>
 #include <utility>
 #include <vector>
@@ -29,6 +30,7 @@ public:
     using TextFn = std::function<std::wstring(long row, long column)>;
 
     VirtualList(wxWindow* parent, bool multiple, const ColumnSet& columns, TextFn text);
+    ~VirtualList() override;
 
     void ApplyColumnLayout();
 
@@ -51,7 +53,9 @@ public:
     }
 
 private:
-    bool AnchorAtSelection(wxPoint& at);
+    void                   Register();
+    void                   OpenContextMenu(std::optional<wxPoint> at);
+    std::optional<wxPoint> AnchorAtSelection();
 
 #ifdef _WIN32
     wxString OnGetItemText(long item, long column) const override;
@@ -88,6 +92,8 @@ public:
     void SelectOnly(long row);
 };
 
+void ApplyColumnLayoutEverywhere();
+
 inline long RowWithin(long row, size_t count) {
     return row >= 0 && static_cast<size_t>(row) < count ? row : -1;
 }
@@ -95,11 +101,6 @@ inline long RowWithin(long row, size_t count) {
 template <typename T>
 const T* RowAt(const std::vector<T>& rows, long row) {
     return RowWithin(row, rows.size()) >= 0 ? &rows[static_cast<size_t>(row)] : nullptr;
-}
-
-inline bool HasFocusWithin(const wxWindow* window) {
-    const wxWindow* focus = wxWindow::FindFocus();
-    return focus && (focus == window || focus->GetParent() == window);
 }
 
 }

@@ -102,6 +102,10 @@ void ShowOnActiveDisplay(wxTopLevelWindow* window) {
         window->SetSize(area.x + (area.width - size.x) / 2,
                         area.y + (area.height - size.y) / 2, size.x, size.y);
     }
+    ShowInForeground(window);
+}
+
+void ShowInForeground(wxTopLevelWindow* window) {
     window->Show();
     window->CallAfter([window] { ForceForeground(window); });
 }

@@ -1,0 +1,51 @@
+#pragma once
+
+#include <wx/dialog.h>
+
+#include <functional>
+
+class wxBoxSizer;
+class wxCheckBox;
+class wxFlexGridSizer;
+class wxSizer;
+class wxStaticText;
+
+namespace git_tools {
+
+class FormDialog : public wxDialog {
+public:
+    FormDialog(wxWindow* owner, const wxString& title);
+
+    [[nodiscard]] int Gap() const { return gap_; }
+
+    wxStaticText* NewLabel(const wchar_t* text);
+
+    void AddRow(wxStaticText* label, wxWindow* control, bool expand = true);
+    void AddRow(wxStaticText* label, wxSizer* control);
+
+    template <typename Make>
+    auto* AddLabeled(const wchar_t* label, Make make, bool expand = true) {
+        wxStaticText* caption = NewLabel(label);
+        auto*         control = make(static_cast<wxWindow*>(this));
+        AddRow(caption, control, expand);
+        return control;
+    }
+
+    wxCheckBox* AddCheck(const wchar_t* text, bool value);
+
+    void Add(wxWindow* item, int proportion = 0, bool expand = false);
+    void Add(wxSizer* item, int proportion = 0, bool expand = false);
+
+    void CheckBeforeOk(std::function<bool()> check);
+
+    [[nodiscard]] bool Run(wxWindow* focus);
+
+private:
+    wxFlexGridSizer* Grid();
+
+    int              gap_;
+    wxBoxSizer*      sizer_;
+    wxFlexGridSizer* grid_ = nullptr;
+};
+
+}

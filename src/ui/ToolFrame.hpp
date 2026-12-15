@@ -1,5 +1,6 @@
 #pragma once
 
+#include "git/Transcript.hpp"
 #include "ui/MenuFrame.hpp"
 
 #include <string>
@@ -14,7 +15,7 @@ namespace git_tools {
 
 class ToolFrame : public MenuFrame {
 public:
-    ToolFrame(const std::wstring& title, const wxSize& size);
+    ToolFrame(const std::wstring& title, const wxSize& size, const wchar_t* placementKey);
     ~ToolFrame() override;
 
 protected:
@@ -29,7 +30,7 @@ protected:
 
     virtual std::wstring StatusText() const;
 
-    std::vector<MenuSection> Menus() override;
+    MenuEntries WindowEntries() override;
 
 private:
     void ToggleDebugOutput();
@@ -43,6 +44,7 @@ private:
     int                absorberBase_ = 0;
     int                outputShare_  = 0;
     unsigned long long cursor_       = 0;
+    TranscriptListener transcript_;
 };
 
 }

@@ -7,12 +7,11 @@
 #include "ui/Announce.hpp"
 #include "ui/App.hpp"
 #include "ui/ColumnsDialog.hpp"
-#include "ui/Widgets.hpp"
+#include "ui/FormDialog.hpp"
 
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/choice.h>
-#include <wx/dialog.h>
 #include <wx/sizer.h>
 #include <wx/slider.h>
 #include <wx/spinctrl.h>
@@ -43,33 +42,17 @@ std::vector<AudioDevice> AudioDeviceChoices(size_t& selected) {
 }
 
 bool ShowOptionsDialog(wxWindow* owner) {
-    wxDialog  dialog(owner, wxID_ANY, L"Options");
-    const int gap = dialog.FromDIP(8);
-
-    auto* grid  = new wxFlexGridSizer(2, gap / 2, gap);
-    auto* audio = new wxFlexGridSizer(2, gap / 2, gap);
-    for (wxFlexGridSizer* g : {grid, audio}) g->AddGrowableCol(1);
-
-    const auto label = [&dialog](wxFlexGridSizer* into, const wchar_t* text) {
-        into->Add(new wxStaticText(&dialog, wxID_ANY, text), 0, wxALIGN_CENTER_VERTICAL);
-    };
-    const auto labeled = [&label](wxFlexGridSizer* into, const wchar_t* text, auto make,
-                                  bool expand) {
-        label(into, text);
-        auto* control = make();
-        into->Add(control, expand ? 1 : 0, expand ? wxEXPAND : 0);
-        return control;
-    };
-    const auto spin = [&dialog](int value, int max) {
-        return [&dialog, value, max] {
-            return new wxSpinCtrl(&dialog, wxID_ANY, wxString(), wxDefaultPosition,
+    FormDialog dialog(owner, L"Options");
+    const auto spin = [](int value, int max) {
+        return [value, max](wxWindow* parent) {
+            return new wxSpinCtrl(parent, wxID_ANY, wxString(), wxDefaultPosition,
                                   wxDefaultSize, wxSP_ARROW_KEYS, 0, max, value);
         };
     };
 
-    auto*              editor = labeled(grid, L"&Editor path:", [&dialog] {
-        return new wxTextCtrl(&dialog, wxID_ANY, ConfigGet(kEditorKey));
-    }, true);
+    auto*              editor = dialog.AddLabeled(L"&Editor path:", [](wxWindow* parent) {
+        return new wxTextCtrl(parent, wxID_ANY, ConfigGet(kEditorKey));
+    });
     const std::wstring editorHelpText =
         L"Editor for Edit file: path, optionally followed by arguments. "
         L"Quote the path if it contains spaces. %1 is replaced by the file "
@@ -77,45 +60,43 @@ bool ShowOptionsDialog(wxWindow* owner) {
         L"-n<line> automatically.";
     auto* editorHelp = new wxStaticText(&dialog, wxID_ANY, editorHelpText);
     SetAccessibleDescription(editor, editorHelpText);
-    grid->AddSpacer(0);
-    grid->Add(editorHelp, 0, wxEXPAND);
-    auto* debounce = labeled(grid, L"De&bounce for commit details (ms, 0 = off):",
-                             spin(DebounceMs(), kMaxDebounceMs), false);
-    auto* wrap     = labeled(grid, L"Diff viewer line &wrap (characters, 0 = off):",
-                             spin(LineWrapWidth(), kMaxLineWrap), false);
+    dialog.AddRow(nullptr, editorHelp);
+    auto* debounce = dialog.AddLabeled(L"De&bounce for commit details (ms, 0 = off):",
+                                       spin(DebounceMs(), kMaxDebounceMs), false);
+    auto* wrap     = dialog.AddLabeled(L"Diff viewer line &wrap (characters, 0 = off):",
+                                       spin(LineWrapWidth(), kMaxLineWrap), false);
 
-    const auto check = [&dialog](const wchar_t* text, bool value) {
-        return CreateCheckBox(&dialog, text, value);
-    };
-    auto* unloadFar   = check(L"&Unload commits far from view to save memory "
-                              L"(reloaded from git when needed)",
-                              ConfigGetBool(kUnloadFarCommitsKey, false));
-    auto* diffMarkers = check(L"Show + and - &indicators in the diff viewer (Ctrl+I)",
-                              ConfigGetBool(kDiffMarkersKey, true));
+    auto* unloadFar   = dialog.AddCheck(L"&Unload commits far from view to save memory "
+                                        L"(reloaded from git when needed)",
+                                        ConfigGetBool(kUnloadFarCommitsKey, false));
+    auto* diffMarkers = dialog.AddCheck(L"Show + and - &indicators in the diff viewer "
+                                        L"(Ctrl+I)",
+                                        ConfigGetBool(kDiffMarkersKey, true));
     const bool diffViewerWas = DiffViewerInstalled();
-    auto*      diffViewer    = check(L"Open git diff output in &gittools "
-                                     L"(sets pager.diff in the global git config)",
-                                     diffViewerWas);
+    auto*      diffViewer    = dialog.AddCheck(L"Open git diff output in &gittools "
+                                               L"(sets pager.diff in the global git config)",
+                                               diffViewerWas);
 
     std::vector<ColumnLayout> layouts = LoadColumnLayouts();
     auto* columns = new wxButton(&dialog, wxID_ANY, L"Configure &columns...");
     columns->Bind(wxEVT_BUTTON, [&dialog, &layouts](wxCommandEvent&) {
         ShowColumnsDialog(&dialog, layouts);
     });
+    dialog.Add(columns);
 
     size_t                         selectedDevice = 0;
     const std::vector<AudioDevice> devices        = AudioDeviceChoices(selectedDevice);
-    auto*                          device = labeled(audio, L"Output &device:", [&] {
-        auto* choice = new wxChoice(&dialog, wxID_ANY);
+    auto* device = dialog.AddLabeled(L"Output &device:", [&](wxWindow* parent) {
+        auto* choice = new wxChoice(parent, wxID_ANY);
         for (const AudioDevice& d : devices) choice->Append(d.name);
         choice->SetSelection(static_cast<int>(selectedDevice));
         return choice;
-    }, true);
+    });
 
-    label(audio, L"&Volume:");
-    auto* volume = new wxSlider(&dialog, wxID_ANY, SoundVolumePercent(), 0, 100,
-                                wxDefaultPosition, wxDefaultSize,
-                                wxSL_HORIZONTAL | wxSL_AUTOTICKS);
+    wxStaticText* volumeLabel = dialog.NewLabel(L"&Volume:");
+    auto*         volume = new wxSlider(&dialog, wxID_ANY, SoundVolumePercent(), 0, 100,
+                                        wxDefaultPosition, wxDefaultSize,
+                                        wxSL_HORIZONTAL | wxSL_AUTOTICKS);
     volume->SetTickFreq(10);
     volume->SetPageSize(10);
     auto* volumeValue = new wxStaticText(
@@ -124,27 +105,16 @@ bool ShowOptionsDialog(wxWindow* owner) {
     volume->Bind(wxEVT_SLIDER, [volume, volumeValue](wxCommandEvent&) {
         volumeValue->SetLabel(std::to_wstring(volume->GetValue()));
     });
-
     auto* volumeRow = new wxBoxSizer(wxHORIZONTAL);
     volumeRow->Add(volume, 1, wxALIGN_CENTER_VERTICAL);
-    volumeRow->Add(volumeValue, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, gap);
-    audio->Add(volumeRow, 1, wxEXPAND);
+    volumeRow->Add(volumeValue, 0, wxALIGN_CENTER_VERTICAL | wxLEFT, dialog.Gap());
+    dialog.AddRow(volumeLabel, volumeRow);
 
-    auto* sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(grid, 0, wxEXPAND | wxALL, gap);
-    for (wxWindow* option :
-         std::initializer_list<wxWindow*>{unloadFar, diffMarkers, diffViewer, columns}) {
-        sizer->Add(option, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap);
-    }
-    sizer->Add(audio, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, gap);
     editor->SetMinSize(wxSize(dialog.FromDIP(420), -1));
     editorHelp->Wrap(dialog.FromDIP(420));
-    FinishDialog(dialog, sizer, gap);
-
-    editor->SetFocus();
     editor->SelectAll();
 
-    if (dialog.ShowModal() != wxID_OK) return false;
+    if (!dialog.Run(editor)) return false;
 
     const int choice = device->GetSelection();
     ConfigSet(kEditorKey, editor->GetValue().ToStdWstring());

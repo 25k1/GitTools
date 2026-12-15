@@ -27,15 +27,16 @@ std::wstring ChangeName(const FileChange& fc) {
 }
 
 std::wstring ChangeCell(const FileChange& fc, long column) {
-    switch (column) {
+    switch (static_cast<ChangeColumn>(column)) {
         case kChangeName:  return ChangeName(fc);
         case kChangeState: return std::wstring(1, fc.kindChar);
         case kChangeInsertions:
             return FormatCount(fc.insertions, fc.kind == FileChangeKind::Deleted);
         case kChangeDeletions:
             return FormatCount(fc.deletions, fc.kind == FileChangeKind::Added);
-        default: return {};
+        case kChangeColumnCount: break;
     }
+    return {};
 }
 
 }
@@ -45,7 +46,6 @@ ChangeList::ChangeList(wxWindow* parent, std::wstring workTree, DiffSource sourc
                   [this](long row, long column) { return Cell(row, column); }),
       workTree_(std::move(workTree)),
       source_(std::move(source)) {
-    Bind(wxEVT_KEY_DOWN, &ChangeList::OnKey, this);
     WhenActivated([this] { OpenDiff(); });
     WhenContextMenu([this](const wxPoint& at) { ShowContextMenu(at); });
 }
@@ -61,28 +61,26 @@ std::wstring ChangeList::Cell(long row, long column) const {
 }
 
 MenuEntries ChangeList::FileEntries() {
-    const bool         selected = !SelectedChangeRows().empty();
-    const std::wstring path     = SelectedFilePath();
-    return {
-        {L"&View diff\tEnter",   [this] { OpenDiff(); },                      selected                         },
-        {L"&Open file location",
-         [this] {
-        const std::wstring file = SelectedFilePath();
-        if (!file.empty()) RevealFile(wxGetTopLevelParent(this), file);
-    },                                                                        PathExists(ParentDirectory(path))},
-        {L"&Edit file",
-         [this] { EditFile(wxGetTopLevelParent(this), SelectedFilePath()); },
-         !FindEditor().empty() && PathExists(path)                                                             },
+    const std::wstring path      = SelectedFilePath();
+    const bool         selected  = !SelectedChangeRows().empty();
+    const bool         canReveal = PathExists(ParentDirectory(path));
+    const bool         canEdit   = !FindEditor().empty() && PathExists(path);
+    MenuEntries        entries{
+               {L"&View diff\tEnter",   [this] { OpenDiff(); },           selected },
+               {L"&Open file location", [this] { RevealSelectedFile(); }, canReveal},
+               {L"&Edit file",          [this] { EditSelectedFile(); },   canEdit  },
     };
+    return ScopedTo(this, std::move(entries));
 }
 
 MenuEntries ChangeList::EditEntries() {
-    const bool selected = !SelectedChangeRows().empty();
-    return {
+    const bool  selected = !SelectedChangeRows().empty();
+    MenuEntries entries{
         {L"Copy &path\tCtrl+C",                [this] { CopyPaths(false); }, selected         },
         {L"Copy file &location\tCtrl+Shift+C", [this] { CopyPaths(true); },  selected         },
         {L"Select &all\tCtrl+A",               [this] { SelectAllRows(); },  !changes_.empty()},
     };
+    return ScopedTo(this, std::move(entries));
 }
 
 std::vector<size_t> ChangeList::SelectedChangeRows() const {
@@ -114,6 +112,16 @@ void ChangeList::OpenDiff() {
     ShowDiffWindow(wxGetTopLevelParent(this), p);
 }
 
+void ChangeList::RevealSelectedFile() {
+    if (const std::wstring file = SelectedFilePath(); !file.empty()) {
+        RevealFile(wxGetTopLevelParent(this), file);
+    }
+}
+
+void ChangeList::EditSelectedFile() {
+    EditFile(wxGetTopLevelParent(this), SelectedFilePath());
+}
+
 void ChangeList::CopyPaths(bool full) {
     std::vector<std::wstring> paths;
     for (size_t row : SelectedChangeRows()) {
@@ -129,14 +137,6 @@ std::wstring ChangeList::SelectedFilePath() const {
     const std::vector<size_t> rows = SelectedChangeRows();
     return rows.empty() ? std::wstring()
                         : RepoFilePath(workTree_, changes_[rows.front()].path);
-}
-
-void ChangeList::WhenReload(std::function<void()> fn) {
-    BindKey(this, WXK_F5, wxMOD_NONE, std::move(fn));
-}
-
-void ChangeList::OnKey(wxKeyEvent& event) {
-    if (!RunShortcut(event, EditEntries())) event.Skip();
 }
 
 void ChangeList::ShowContextMenu(const wxPoint& at) {

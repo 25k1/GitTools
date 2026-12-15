@@ -1,13 +1,10 @@
 #include "ui/DateFilterDialog.hpp"
 
 #include "ui/App.hpp"
-#include "ui/Widgets.hpp"
+#include "ui/FormDialog.hpp"
 
 #include <wx/checkbox.h>
 #include <wx/datectrl.h>
-#include <wx/dialog.h>
-#include <wx/sizer.h>
-#include <wx/stattext.h>
 
 #include <string>
 
@@ -35,54 +32,46 @@ struct DateBound {
     }
 };
 
-DateBound AddBound(wxDialog& dialog, wxSizer* sizer, const wchar_t* check,
-                   const wchar_t* label, const std::wstring& value,
-                   const wxDateTime& fallback, int gap) {
+DateBound AddBound(FormDialog& dialog, const wchar_t* check, const wchar_t* label,
+                   const std::wstring& value, const wxDateTime& fallback) {
     DateBound bound;
-    bound.enabled = CreateCheckBox(&dialog, check, !value.empty());
-    auto* caption = new wxStaticText(&dialog, wxID_ANY, label);
-    bound.picker  = new wxDatePickerCtrl(&dialog, wxID_ANY, ParseDate(value, fallback),
-                                         wxDefaultPosition, wxDefaultSize,
-                                         wxDP_DROPDOWN | wxDP_SHOWCENTURY);
+    bound.enabled = dialog.AddCheck(check, !value.empty());
+    bound.picker  = dialog.AddLabeled(label, [&](wxWindow* parent) {
+        return new wxDatePickerCtrl(parent, wxID_ANY, ParseDate(value, fallback),
+                                     wxDefaultPosition, wxDefaultSize,
+                                     wxDP_DROPDOWN | wxDP_SHOWCENTURY);
+    });
     bound.picker->Enable(bound.IsSet());
     bound.enabled->Bind(wxEVT_CHECKBOX, [picker = bound.picker](wxCommandEvent& event) {
         picker->Enable(event.IsChecked());
     });
-
-    sizer->Add(bound.enabled, 0, wxLEFT | wxRIGHT | wxTOP, gap);
-    sizer->Add(LabeledRow(caption, bound.picker, gap), 0,
-               wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap);
     return bound;
 }
 
 }
 
 bool ShowDateFilterDialog(wxWindow* owner, DateRange& range) {
-    wxDialog         dialog(owner, wxID_ANY, kTitle);
-    const int        gap   = dialog.FromDIP(8);
+    FormDialog       dialog(owner, kTitle);
     const wxDateTime today = wxDateTime::Today();
 
-    auto*           sizer = new wxBoxSizer(wxVERTICAL);
-    const DateBound since = AddBound(dialog, sizer, L"Filter by &start date",
-                                     L"Start date:", range.since,
-                                     today - wxDateSpan::Days(kDefaultSpanDays), gap);
-    const DateBound until = AddBound(dialog, sizer, L"Filter by &end date", L"End date:",
-                                     range.until, today, gap);
-    FinishDialog(dialog, sizer, gap);
+    const DateBound since = AddBound(dialog, L"Filter by &start date", L"Start date:",
+                                     range.since,
+                                     today - wxDateSpan::Days(kDefaultSpanDays));
+    const DateBound until = AddBound(dialog, L"Filter by &end date", L"End date:",
+                                     range.until, today);
 
-    dialog.Bind(wxEVT_BUTTON, [&](wxCommandEvent& event) {
-        if (since.IsSet() && until.IsSet() &&
-            since.picker->GetValue() > until.picker->GetValue()) {
-            ShowError(&dialog, kTitle,
-                      L"The start date must not be later than the end date.");
-            since.picker->SetFocus();
-            return;
+    dialog.CheckBeforeOk([&] {
+        if (!since.IsSet() || !until.IsSet() ||
+            since.picker->GetValue() <= until.picker->GetValue()) {
+            return true;
         }
-        event.Skip();
-    }, wxID_OK);
-    since.enabled->SetFocus();
+        ShowError(&dialog, kTitle,
+                  L"The start date must not be later than the end date.");
+        since.picker->SetFocus();
+        return false;
+    });
 
-    if (dialog.ShowModal() != wxID_OK) return false;
+    if (!dialog.Run(since.enabled)) return false;
     range = {since.Value(), until.Value()};
     return true;
 }

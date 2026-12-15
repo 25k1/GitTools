@@ -1,5 +1,6 @@
 #include "ui/BranchWindow.hpp"
 
+#include "git/Config.hpp"
 #include "git/Git.hpp"
 
 #include "ui/App.hpp"
@@ -24,20 +25,25 @@ public:
     explicit BranchFrame(BranchWindowParams params);
 
 protected:
-    void OnOptionsChanged() override;
+    std::vector<MenuSection> Menus() override;
 
 private:
-    std::wstring BranchCell(long row, long column) const;
-    void         ShowBranches();
-    void         Reload();
-    void         OnCheckout();
+    const Branch* SelectedBranch() const;
+    std::wstring  BranchCell(long row, long column) const;
+    MenuEntries   CheckoutEntries();
+    MenuEntries   CopyEntries();
+    void          CopyName();
+    void          ShowBranches();
+    void          Reload();
+    void          OnCheckout();
 
     BranchWindowParams params_;
     VirtualList*       list_ = nullptr;
 };
 
 BranchFrame::BranchFrame(BranchWindowParams params)
-    : ToolFrame(params.title, wxSize(960, 620)), params_(std::move(params)) {
+    : ToolFrame(params.title, wxSize(960, 620), kBranchWindowKey),
+      params_(std::move(params)) {
     AddLabel(L"&Branches");
     list_ = new VirtualList(
         Panel(), false, kBranchColumns,
@@ -47,24 +53,55 @@ BranchFrame::BranchFrame(BranchWindowParams params)
     ShowBranches();
 
     list_->WhenActivated([this] { OnCheckout(); });
-    BindKey(list_, WXK_F5, wxMOD_NONE, [this] { Reload(); });
-    SetInitialFocus(list_);
+    list_->WhenContextMenu([this](const wxPoint& at) {
+        ShowPopupMenu(list_, at, AppendGroup(CheckoutEntries(), CopyEntries()));
+    });
+    Finish(list_);
 }
 
-void BranchFrame::OnOptionsChanged() {
-    list_->ApplyColumnLayout();
+std::vector<MenuSection> BranchFrame::Menus() {
+    return {
+        {L"&File", FileMenu(CheckoutEntries())              },
+        {L"&Edit", CopyEntries()                            },
+        {L"&View", {{L"&Refresh\tF5", [this] { Reload(); }}}},
+    };
+}
+
+const Branch* BranchFrame::SelectedBranch() const {
+    return RowAt(params_.branches, list_->SelectedRow());
+}
+
+MenuEntries BranchFrame::CheckoutEntries() {
+    const Branch* b = SelectedBranch();
+    MenuEntries   entries{
+          {L"&Checkout\tEnter", [this] { OnCheckout(); }, b && !b->isCurrent}
+    };
+    return ScopedTo(list_, std::move(entries));
+}
+
+MenuEntries BranchFrame::CopyEntries() {
+    const bool  selected = SelectedBranch() != nullptr;
+    MenuEntries entries{
+        {L"Copy &name\tCtrl+C", [this] { CopyName(); }, selected}
+    };
+    return ScopedTo(list_, std::move(entries));
+}
+
+void BranchFrame::CopyName() {
+    if (const Branch* b = SelectedBranch()) SetClipboardText(b->name);
 }
 
 std::wstring BranchFrame::BranchCell(long row, long column) const {
     const Branch* b = RowAt(params_.branches, row);
     if (!b) return {};
-    switch (column) {
-        case kBranchName:     return b->name;
-        case kBranchState:    return b->isCurrent ? L"*" : L"";
-        case kBranchUpstream: return b->upstream;
-        case kBranchSubject:  return b->subject;
-        default:              return {};
+    switch (static_cast<BranchColumn>(column)) {
+        case kBranchName:        return b->name;
+        case kBranchState:       return b->isCurrent ? L"*" : L"";
+        case kBranchUpstream:    return b->upstream;
+        case kBranchSubject:     return b->subject;
+        case kBranchColumnCount: break;
     }
+    return {};
 }
 
 void BranchFrame::ShowBranches() {
@@ -87,7 +124,7 @@ void BranchFrame::Reload() {
 }
 
 void BranchFrame::OnCheckout() {
-    const Branch* b = RowAt(params_.branches, list_->SelectedRow());
+    const Branch* b = SelectedBranch();
     if (!b || b->isCurrent) return;
 
     std::wstring target = b->name;
@@ -105,7 +142,7 @@ void BranchFrame::OnCheckout() {
 }
 
 int ShowBranchWindow(const BranchWindowParams& params) {
-    ShowOnActiveDisplay(new BranchFrame(params));
+    (new BranchFrame(params))->Present();
     return 0;
 }
 

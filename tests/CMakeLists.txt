@@ -7,6 +7,7 @@ add_executable(gittools_tests
     EncodingTests.cpp
     GitTests.cpp
     ParserTests.cpp
+    PlacementTests.cpp
     ProcessTests.cpp
     TextTests.cpp
     TranscriptTests.cpp

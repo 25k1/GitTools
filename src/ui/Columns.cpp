@@ -13,26 +13,38 @@ namespace {
 constexpr wchar_t kHiddenPrefix = L'-';
 
 constexpr ColumnDef kCommitDefs[] = {
-    {L"subject", L"Subject", 520},
-    {L"author", L"Author", 160},
-    {L"date", L"Date", 140},
-    {L"insertions", L"Insertions", 80, true},
-    {L"deletions", L"Deletions", 80, true},
+    {kCommitSubject, L"subject", L"Subject", 520},
+    {kCommitAuthor, L"author", L"Author", 160},
+    {kCommitDate, L"date", L"Date", 140},
+    {kCommitInsertions, L"insertions", L"Insertions", 80, true},
+    {kCommitDeletions, L"deletions", L"Deletions", 80, true},
 };
 
 constexpr ColumnDef kChangeDefs[] = {
-    {L"name", L"Name", 540},
-    {L"state", L"State", 60},
-    {L"insertions", L"Insertions", 80, true},
-    {L"deletions", L"Deletions", 80, true},
+    {kChangeName, L"name", L"Name", 540},
+    {kChangeState, L"state", L"State", 60},
+    {kChangeInsertions, L"insertions", L"Insertions", 80, true},
+    {kChangeDeletions, L"deletions", L"Deletions", 80, true},
 };
 
 constexpr ColumnDef kBranchDefs[] = {
-    {L"name",     L"Name",     360},
-    {L"state",    L"State",    50 },
-    {L"upstream", L"Upstream", 200},
-    {L"subject",  L"Subject",  400},
+    {kBranchName,     L"name",     L"Name",     360},
+    {kBranchState,    L"state",    L"State",    50 },
+    {kBranchUpstream, L"upstream", L"Upstream", 200},
+    {kBranchSubject,  L"subject",  L"Subject",  400},
 };
+
+template <size_t N>
+constexpr bool Indexed(const ColumnDef (&defs)[N], size_t count) {
+    for (size_t i = 0; i < N; ++i) {
+        if (defs[i].id != i) return false;
+    }
+    return N == count;
+}
+
+static_assert(Indexed(kCommitDefs, kCommitColumnCount));
+static_assert(Indexed(kChangeDefs, kChangeColumnCount));
+static_assert(Indexed(kBranchDefs, kBranchColumnCount));
 
 }
 

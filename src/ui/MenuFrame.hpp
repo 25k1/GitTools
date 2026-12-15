@@ -5,6 +5,7 @@
 #include <wx/frame.h>
 
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -20,30 +21,44 @@ struct MenuSection {
 
 class MenuFrame : public wxFrame {
 public:
-    MenuFrame(wxWindow* parent, const std::wstring& title, const wxSize& size);
+    MenuFrame(wxWindow* parent, const std::wstring& title, const wxSize& size,
+              const wchar_t* placementKey);
     ~MenuFrame() override;
 
+    void Present();
     void RunModal();
 
 protected:
     MenuEntry   OptionsEntry();
-    MenuEntry   CloseEntry(const wchar_t* text = L"&Close");
-    MenuEntries WithFileCommands(MenuEntries entries);
+    MenuEntries FileMenu(MenuEntries entries);
 
-    void BuildMenus();
-    bool HandleShortcut(const wxKeyEvent& event) {
-        return RunCurrentEntry(FindShortcut(event, entries_));
-    }
+    void Finish(wxWindow* focus);
 
     virtual std::vector<MenuSection> Menus() = 0;
+    virtual MenuEntries              WindowEntries();
     virtual void                     OnOptionsChanged() {}
 
 private:
-    bool RunCurrentEntry(int index);
-    void SyncMenus(bool opening);
-    void EndModal();
+    struct Command {
+        std::optional<Shortcut> shortcut;
+        wxWindow*               scope = nullptr;
+    };
 
-    MenuEntries                       entries_;
+    static void BroadcastOptionsChanged();
+
+    void BuildMenus();
+    bool RestorePlacement();
+    void SavePlacement() const;
+
+    int         FindCommand(const wxKeyEvent& event) const;
+    MenuEntries CurrentEntries();
+    bool        RunCurrentEntry(int index);
+    void        SyncMenus();
+    void        EndModal();
+
+    std::vector<Command>              commands_;
+    const wchar_t*                    placementKey_;
+    bool                              placed_    = false;
     wxGUIEventLoop*                   modalLoop_ = nullptr;
     std::unique_ptr<wxWindowDisabler> disabler_;
 };
