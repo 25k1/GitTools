@@ -74,6 +74,8 @@ wxCheckBox* CreateCheckBox(wxWindow* parent, const wchar_t* label, bool value);
 
 wxTextCtrl* CreateReadOnlyText(wxWindow* parent, long extraStyle = 0);
 
+void DropNativeContextMenu(wxTextCtrl* edit);
+
 void SetInitialFocus(wxWindow* control);
 
 void SetReadOnlyText(wxTextCtrl* edit, const std::wstring& text);

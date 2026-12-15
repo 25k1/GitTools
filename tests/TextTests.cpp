@@ -63,6 +63,10 @@ TEST_CASE("WrapPoints breaks at spaces, or mid-word when it must") {
     CHECK(WrapPoints(L"abcdefghij", 4) == std::vector<size_t>{0, 4, 8});
     CHECK(WrapPoints(L"short", 0) == std::vector<size_t>{0});
     CHECK(WrapPoints(L"short", 80) == std::vector<size_t>{0});
+    CHECK(WrapPoints(L"ab cdef ghij", 7) == std::vector<size_t>{0, 8});
+    CHECK(WrapPoints(L"abcd efgh", 4) == std::vector<size_t>{0, 5});
+    CHECK(WrapPoints(L"aaaa bbbb cccc dddd", 9, 6) == std::vector<size_t>{0, 10, 15});
+    CHECK(WrapPoints(L"abcdefghij", 4, 2) == std::vector<size_t>{0, 4, 6, 8});
 }
 
 TEST_CASE("Line ending normalisation") {
