@@ -71,13 +71,22 @@ struct CommitDetails {
     std::vector<FileChange> changes;
 };
 
-struct Branch {
+enum class RefKind { Local, Remote, Tag };
+
+struct RefInfo {
+    RefKind      kind      = RefKind::Local;
     bool         isCurrent = false;
-    bool         isRemote  = false;
+    std::wstring ref;
     std::wstring name;
     std::wstring upstream;
+    std::wstring tracking;
     std::wstring subject;
-    bool         loading = false;
+    long long    date = 0;
+};
+
+struct RefList {
+    std::vector<RefInfo>      refs;
+    std::vector<std::wstring> remotes;
 };
 
 }

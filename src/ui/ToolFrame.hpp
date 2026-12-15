@@ -31,6 +31,7 @@ protected:
     virtual std::wstring StatusText() const;
 
     MenuEntries WindowEntries() override;
+    void        OnTasksCancelled() override { RefreshStatus(); }
 
 private:
     void ToggleDebugOutput();

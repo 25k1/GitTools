@@ -121,6 +121,13 @@ void ReportError(wxWindow* parent, const std::wstring& title, const GitError& er
     ShowError(parent, title, error.message);
 }
 
+bool AskYesNo(wxWindow* parent, const std::wstring& title, const std::wstring& text,
+              bool defaultNo) {
+    const long style = wxYES_NO |
+                       (defaultNo ? wxNO_DEFAULT | wxICON_WARNING : wxICON_QUESTION);
+    return wxMessageBox(text, title, style, parent) == wxYES;
+}
+
 int RunGuiInfo(const std::wstring& title, const std::wstring& text) {
     return RunGuiMessage(title, text, false);
 }

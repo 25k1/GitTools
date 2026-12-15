@@ -3,6 +3,8 @@
 #include <wx/dialog.h>
 
 #include <functional>
+#include <optional>
+#include <string>
 
 class wxBoxSizer;
 class wxCheckBox;
@@ -47,5 +49,12 @@ private:
     wxBoxSizer*      sizer_;
     wxFlexGridSizer* grid_ = nullptr;
 };
+
+using TextCheck = std::function<std::wstring(const std::wstring& text)>;
+
+[[nodiscard]] std::optional<std::wstring> AskText(wxWindow* owner, const wchar_t* title,
+                                                  const wchar_t*      label,
+                                                  const std::wstring& initial,
+                                                  const TextCheck&    problem);
 
 }

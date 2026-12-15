@@ -350,4 +350,39 @@ int LineInFile(const DiffLocation& loc, const std::wstring& path) {
     return body.empty() ? 0 : MatchLine(SplitLines(body), loc.content, loc.line);
 }
 
+DiffLandmarks FindLandmarks(const std::vector<std::wstring>& lines) {
+    DiffLandmarks marks;
+    bool          inHunk  = false;
+    bool          changed = false;
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::wstring& line   = lines[i];
+        const bool          change = inHunk && !line.empty() &&
+                            (line.front() == L'+' || line.front() == L'-');
+        if (line.starts_with(L"diff ")) {
+            marks.files.push_back(i);
+            inHunk = false;
+        } else if (line.starts_with(L"@@")) {
+            marks.hunks.push_back(i);
+            inHunk = true;
+        } else if (change && !changed) {
+            marks.changes.push_back(i);
+        }
+        changed = change;
+    }
+    return marks;
+}
+
+std::optional<size_t> NextLandmark(const std::vector<size_t>& marks, size_t line,
+                                   bool forward, bool wrap) {
+    if (marks.empty()) return std::nullopt;
+    if (forward) {
+        const auto next = std::ranges::upper_bound(marks, line);
+        if (next != marks.end()) return *next;
+        return wrap ? std::optional(marks.front()) : std::nullopt;
+    }
+    const auto at = std::ranges::lower_bound(marks, line);
+    if (at != marks.begin()) return *(at - 1);
+    return wrap ? std::optional(marks.back()) : std::nullopt;
+}
+
 }

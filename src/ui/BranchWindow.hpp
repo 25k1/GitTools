@@ -1,16 +1,15 @@
 #pragma once
 
-#include "git/Types.hpp"
+#include "git/Git.hpp"
 
 #include <string>
-#include <vector>
 
 namespace git_tools {
 
 struct BranchWindowParams {
-    std::wstring        title;
-    std::wstring        cwd;
-    std::vector<Branch> branches;
+    std::wstring title;
+    RepoContext  repo;
+    RefList      refs;
 };
 
 int ShowBranchWindow(const BranchWindowParams& params);

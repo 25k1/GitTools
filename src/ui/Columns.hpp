@@ -49,7 +49,9 @@ enum ChangeColumn {
 enum BranchColumn {
     kBranchName,
     kBranchState,
+    kBranchType,
     kBranchUpstream,
+    kBranchTracking,
     kBranchSubject,
     kBranchColumnCount,
 };

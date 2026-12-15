@@ -91,20 +91,116 @@ TEST_CASE("the commit log reads every field of each commit") {
     CHECK(log->loader->IndexOf(newest.fullSha) == 0);
 }
 
-TEST_CASE("the branch list marks the current branch and skips HEAD aliases") {
+TEST_CASE("the ref list orders the current branch, branches, remotes and tags") {
     const TempRepo repo;
     repo.Commit(L"base");
     repo.Git({L"branch", L"feature"});
+    repo.Git({L"branch", L"zeta"});
+    repo.Git({L"remote", L"add", L"origin", repo.Path()});
+    repo.Git({L"update-ref", L"refs/remotes/origin/main", L"HEAD"});
+    repo.Git({L"symbolic-ref", L"refs/remotes/origin/HEAD", L"refs/remotes/origin/main"});
+    repo.Git({L"tag", L"v1"});
+    repo.Git({L"switch", L"-q", L"zeta"});
+    repo.Git({L"branch", L"--set-upstream-to=main"});
+    repo.Commit(L"ahead");
 
-    const GitResult<std::vector<Branch>> list = LoadBranchList(repo.Path());
+    const GitResult<RefList> list = LoadRefList(repo.Path());
     REQUIRE(list);
-    REQUIRE((*list).size() == 2);
-    CHECK((*list)[0].name == L"feature");
-    CHECK_FALSE((*list)[0].isCurrent);
-    CHECK((*list)[1].name == L"main");
-    CHECK((*list)[1].isCurrent);
-    CHECK((*list)[1].subject == L"base");
-    CHECK_FALSE((*list)[1].isRemote);
+    const std::vector<RefInfo>& refs = list->refs;
+    REQUIRE(refs.size() == 5);
+    CHECK(refs[0].name == L"zeta");
+    CHECK(refs[0].isCurrent);
+    CHECK(refs[0].upstream == L"main");
+    CHECK(refs[0].tracking == L"1 ahead");
+    CHECK(refs[0].subject == L"ahead");
+    CHECK(refs[1].name == L"feature");
+    CHECK(refs[1].tracking.empty());
+    CHECK(refs[2].name == L"main");
+    CHECK(refs[2].kind == RefKind::Local);
+    CHECK(refs[3].name == L"origin/main");
+    CHECK(refs[3].kind == RefKind::Remote);
+    CHECK(RemoteOf(refs[3]) == L"origin");
+    CHECK(RemoteBranchOf(refs[3]) == L"main");
+    CHECK(refs[4].name == L"v1");
+    CHECK(refs[4].ref == L"refs/tags/v1");
+    CHECK(refs[4].kind == RefKind::Tag);
+    CHECK(refs[4].date > 0);
+    CHECK(list->remotes == std::vector<std::wstring>{L"origin"});
+    CHECK(DefaultPushRemote(*list) == L"origin");
+}
+
+TEST_CASE("tracking state is described in words") {
+    CHECK(DescribeTracking(L"", L"", L"") == L"");
+    CHECK(DescribeTracking(L"origin/main", L"", L"=") == L"up to date");
+    CHECK(DescribeTracking(L"origin/main", L"[gone]", L"") == L"gone");
+    CHECK(DescribeTracking(L"origin/main", L"[ahead 2]", L">") == L"2 ahead");
+    CHECK(DescribeTracking(L"origin/main", L"[behind 13]", L"<") == L"13 behind");
+    CHECK(DescribeTracking(L"origin/main", L"[ahead 2, behind 1]", L"<>") ==
+          L"2 ahead, 1 behind");
+    CHECK(DescribeTracking(L"origin/main", L"[vor 4]", L">") == L"4 ahead");
+}
+
+TEST_CASE("tags sort newest first after branches") {
+    const auto make = [](RefKind kind, const wchar_t* name, long long date = 0) {
+        RefInfo r;
+        r.kind = kind;
+        r.name = name;
+        r.date = date;
+        return r;
+    };
+    std::vector<RefInfo> refs = {
+        make(RefKind::Tag, L"old", 1), make(RefKind::Remote, L"origin/b"),
+        make(RefKind::Tag, L"new", 5), make(RefKind::Local, L"b"),
+        make(RefKind::Local, L"z"),    make(RefKind::Local, L"a"),
+    };
+    refs[4].isCurrent = true;
+    SortRefs(refs);
+    std::vector<std::wstring> names;
+    for (const RefInfo& r : refs) names.push_back(r.name);
+    CHECK(names ==
+          std::vector<std::wstring>{L"z", L"a", L"b", L"origin/b", L"new", L"old"});
+}
+
+TEST_CASE("branches and tags can be created and deleted") {
+    const TempRepo repo;
+    const auto     head = [&] {
+        return GitOutput({L"symbolic-ref", L"--short", L"-q", L"HEAD"}, repo.Path());
+    };
+    repo.Commit(L"base");
+    REQUIRE(CreateBranch(L"topic", L"HEAD", true, repo.Path()));
+    CHECK(head() == L"topic");
+    repo.Commit(L"unmerged");
+    REQUIRE(CheckoutBranch(L"main", repo.Path()));
+    CHECK_FALSE(DeleteBranch(L"topic", false, repo.Path()));
+    CHECK(DeleteBranch(L"topic", true, repo.Path()));
+    REQUIRE(CreateBranch(L"other", L"main", false, repo.Path()));
+    CHECK(head() == L"main");
+    CHECK(DeleteBranch(L"other", false, repo.Path()));
+
+    REQUIRE(CreateTag(L"light", L"HEAD", L"", repo.Path()));
+    REQUIRE(CreateTag(L"annotated", L"HEAD", L"Release notes", repo.Path()));
+    CHECK(GitOutput({L"cat-file", L"-t", L"annotated"}, repo.Path()) == L"tag");
+    CHECK(GitOutput({L"cat-file", L"-t", L"light"}, repo.Path()) == L"commit");
+    RefInfo tag;
+    tag.kind = RefKind::Tag;
+    tag.ref  = L"refs/tags/light";
+    tag.name = L"light";
+    REQUIRE(DetachAt(tag, repo.Path()));
+    CHECK(head().empty());
+    CHECK(DeleteTag(L"light", repo.Path()));
+    CHECK_FALSE(DeleteTag(L"light", repo.Path()));
+
+    REQUIRE(CheckoutBranch(L"main", repo.Path()));
+    repo.Git({L"remote", L"add", L"origin", repo.Path()});
+    repo.Git({L"update-ref", L"refs/remotes/origin/feat", L"HEAD"});
+    RefInfo remote;
+    remote.kind = RefKind::Remote;
+    remote.ref  = L"refs/remotes/origin/feat";
+    remote.name = L"origin/feat";
+    REQUIRE(TrackRemoteBranch(remote, repo.Path()));
+    CHECK(head() == L"feat");
+    CHECK(GitOutput({L"rev-parse", L"--abbrev-ref", L"feat@{upstream}"}, repo.Path()) ==
+          L"origin/feat");
 }
 
 TEST_CASE("the commit details loader delivers the requested commit") {
@@ -209,8 +305,85 @@ TEST_CASE("a cancelled commit log start reports an error") {
     const GitResult<CommitList> log = StartCommitLog({}, repo.Path(), 1000000, &cancel);
     CHECK_FALSE(log);
 
-    ProcessCanceller idle;
+    ProcessCanceller            idle;
     const GitResult<CommitList> full = StartCommitLog({}, repo.Path(), 1000000, &idle);
     REQUIRE(full);
     CHECK(full->count == 1);
+}
+
+TEST_CASE("log arguments the list cannot show are dropped before pathspecs") {
+    const std::vector<std::wstring> args = {
+        L"--graph", L"-p",   L"--stat=80", L"-U5",     L"--format=%s", L"--author=x",
+        L"-5",      L"main", L"--",        L"--graph", L"-p",
+    };
+    CHECK(StripUnsupportedLogArgs(args) == std::vector<std::wstring>{L"--author=x", L"-5",
+                                                                     L"main", L"--",
+                                                                     L"--graph", L"-p"});
+    CHECK(StripUnsupportedLogArgs({L"-U", L"-Ux"}) ==
+          std::vector<std::wstring>{L"-U", L"-Ux"});
+}
+
+TEST_CASE("the log filter adds its options before pathspecs") {
+    CHECK(WithFilter({L"main", L"--", L"src"}, {}) ==
+          std::vector<std::wstring>{L"main", L"--", L"src"});
+    CHECK(WithFilter({L"main", L"--", L"src"}, {L"fix", L"ann", L"2024-01-02", L""}) ==
+          std::vector<std::wstring>{L"main", L"--regexp-ignore-case", L"--fixed-strings",
+                                    L"--grep=fix", L"--author=ann",
+                                    L"--since=2024-01-02 00:00:00", L"--", L"src"});
+    CHECK(WithFilter({}, {L"", L"", L"", L"2024-03-04"}) ==
+          std::vector<std::wstring>{L"--until=2024-03-04 23:59:59"});
+}
+
+TEST_CASE("message and author filters match plain text ignoring case") {
+    const TempRepo repo;
+    repo.Commit(L"Fix the [parser]");
+    repo.Commit(L"other");
+    const GitResult<CommitList> log = StartCommitLog(
+        WithFilter({}, {L"fix THE [PARSER]", L"test USER", L"", L""}), repo.Path());
+    REQUIRE(log);
+    CHECK(log->count == 1);
+}
+
+TEST_CASE("a commit search loads more of the log until it finds a match") {
+    const TempRepo repo;
+    for (const wchar_t* subject :
+         {L"alpha one", L"beta", L"Alpha two", L"gamma", L"delta"}) {
+        repo.Commit(subject);
+    }
+    const GitResult<CommitList> log = StartCommitLog({}, repo.Path(), 1);
+    REQUIRE(log);
+    CommitLoader&    loader = *log->loader;
+    ProcessCanceller cancel;
+    const auto       find = [&](std::optional<size_t> from, bool forward, bool wrap,
+                          std::wstring text, bool matchCase) {
+        return SearchCommits(loader,
+                                   {from, forward, wrap,
+                              [&, text](size_t i) {
+            return CommitMatches(loader.Fetch(i, cancel), text, matchCase);
+        }},
+                                   cancel);
+    };
+
+    CHECK(find(0, true, false, L"alpha", false) == 2);
+    CHECK(loader.Loaded() >= 3);
+    CHECK(find(2, true, false, L"alpha", false) == 4);
+    CHECK(find(4, true, false, L"alpha", false) == std::nullopt);
+    CHECK(find(4, true, true, L"alpha", false) == 2);
+    CHECK(find(4, false, false, L"alpha", false) == 2);
+    CHECK(find(2, false, true, L"alpha", false) == 4);
+    CHECK(find(std::nullopt, true, false, L"Alpha", true) == 2);
+    CHECK(find(std::nullopt, true, false, L"test user", false) == 0);
+
+    const std::wstring sha = loader.Sha(3);
+    CHECK(find(std::nullopt, true, false, sha.substr(0, 7), false) == 3);
+    CHECK(find(std::nullopt, true, false, sha.substr(1, 7), false) == std::nullopt);
+
+    const GitResult<std::wstring> resolved = ResolveCommit(L"HEAD~3", repo.Path());
+    REQUIRE(resolved);
+    CHECK(*resolved == sha);
+    CHECK_FALSE(ResolveCommit(L"missing", repo.Path()));
+    CHECK_FALSE(ResolveCommit(L"--all", repo.Path()));
+
+    cancel.Cancel();
+    CHECK(find(0, true, true, L"alpha", false) == std::nullopt);
 }

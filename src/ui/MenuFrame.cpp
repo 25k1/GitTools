@@ -185,6 +185,7 @@ bool MenuFrame::TaskRunning() const {
 
 void MenuFrame::CancelTasks() {
     for (BackgroundTask* task : tasks_) task->Cancel();
+    OnTasksCancelled();
 }
 
 void MenuFrame::BuildMenus() {

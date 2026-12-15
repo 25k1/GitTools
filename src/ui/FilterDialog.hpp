@@ -6,6 +6,6 @@ class wxWindow;
 
 namespace git_tools {
 
-bool ShowDateFilterDialog(wxWindow* owner, DateRange& range);
+bool ShowFilterDialog(wxWindow* owner, LogFilter& filter);
 
 }
