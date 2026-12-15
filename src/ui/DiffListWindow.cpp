@@ -32,7 +32,7 @@ public:
 
 protected:
     std::vector<MenuSection> Menus() override;
-    void OnOptionsChanged() override { list_->ApplyColumnLayout(); }
+    void                     OnOptionsChanged() override { list_->ApplyColumnLayout(); }
 
 private:
     std::optional<ChangesDiff> DiffOf(const std::vector<size_t>& rows) const;
@@ -50,10 +50,9 @@ DiffListFrame::DiffListFrame(DiffListParams params, std::vector<FileDiff> files)
     const int gap   = FromDIP(4);
 
     auto* label = new wxStaticText(panel, wxID_ANY, L"C&hanges");
-    list_ = new ChangeList(panel, params_.workTree,
-                           [this](const std::vector<size_t>& rows) {
-        return DiffOf(rows);
-    });
+    list_       = new ChangeList(
+        panel, params_.workTree,
+        [this](const std::vector<size_t>& rows) { return DiffOf(rows); });
     std::vector<FileChange> changes;
     for (const FileDiff& file : files_) changes.push_back(file.change);
     list_->SetChanges(std::move(changes));
@@ -71,7 +70,7 @@ DiffListFrame::DiffListFrame(DiffListParams params, std::vector<FileDiff> files)
 std::vector<MenuSection> DiffListFrame::Menus() {
     return {
         {L"&File", WithFileCommands(list_->FileEntries())},
-        {L"&Edit", list_->EditEntries()},
+        {L"&Edit", list_->EditEntries()                  },
     };
 }
 

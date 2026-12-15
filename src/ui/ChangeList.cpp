@@ -16,15 +16,14 @@ namespace git_tools {
 namespace {
 
 std::wstring FormatCount(int value, bool suppressed) {
-    if (suppressed)  return L"";
+    if (suppressed) return L"";
     if (value == -2) return L"bin";
     return value < 0 ? std::wstring() : std::to_wstring(value);
 }
 
 std::wstring ChangeName(const FileChange& fc) {
-    return HasOldPath(fc.kind) && !fc.oldPath.empty()
-               ? fc.oldPath + L" -> " + fc.path
-               : fc.path;
+    return HasOldPath(fc.kind) && !fc.oldPath.empty() ? fc.oldPath + L" -> " + fc.path
+                                                      : fc.path;
 }
 
 std::wstring ChangeCell(const FileChange& fc, long column) {
@@ -65,22 +64,24 @@ MenuEntries ChangeList::FileEntries() {
     const bool         selected = !SelectedChangeRows().empty();
     const std::wstring path     = SelectedFilePath();
     return {
-        {L"&View diff\tEnter", [this] { OpenDiff(); }, selected},
-        {L"&Open file location", [this] {
-             const std::wstring file = SelectedFilePath();
-             if (!file.empty()) RevealFile(wxGetTopLevelParent(this), file);
-         }, PathExists(ParentDirectory(path))},
-        {L"&Edit file", [this] { EditFile(wxGetTopLevelParent(this), SelectedFilePath()); },
-         !FindEditor().empty() && PathExists(path)},
+        {L"&View diff\tEnter",   [this] { OpenDiff(); },                      selected                         },
+        {L"&Open file location",
+         [this] {
+        const std::wstring file = SelectedFilePath();
+        if (!file.empty()) RevealFile(wxGetTopLevelParent(this), file);
+    },                                                                        PathExists(ParentDirectory(path))},
+        {L"&Edit file",
+         [this] { EditFile(wxGetTopLevelParent(this), SelectedFilePath()); },
+         !FindEditor().empty() && PathExists(path)                                                             },
     };
 }
 
 MenuEntries ChangeList::EditEntries() {
     const bool selected = !SelectedChangeRows().empty();
     return {
-        {L"Copy &path\tCtrl+C", [this] { CopyPaths(false); }, selected},
-        {L"Copy file &location\tCtrl+Shift+C", [this] { CopyPaths(true); }, selected},
-        {L"Select &all\tCtrl+A", [this] { SelectAllRows(); }, !changes_.empty()},
+        {L"Copy &path\tCtrl+C",                [this] { CopyPaths(false); }, selected         },
+        {L"Copy file &location\tCtrl+Shift+C", [this] { CopyPaths(true); },  selected         },
+        {L"Select &all\tCtrl+A",               [this] { SelectAllRows(); },  !changes_.empty()},
     };
 }
 
@@ -102,8 +103,7 @@ void ChangeList::OpenDiff() {
 
     DiffWindowParams p;
     p.title = L"Diff: " + (rows.size() == 1 ? changes_[rows.front()].path
-                                            : std::to_wstring(rows.size()) +
-                                                  L" files");
+                                            : std::to_wstring(rows.size()) + L" files");
     if (!diff->origin.empty()) p.title += L" - " + diff->origin;
     p.diffText = diff->text;
     p.workTree = workTree_;
@@ -113,7 +113,7 @@ void ChangeList::OpenDiff() {
 void ChangeList::CopyPaths(bool full) {
     std::vector<std::wstring> paths;
     for (size_t row : SelectedChangeRows()) {
-        const std::wstring& path = changes_[row].path;
+        const std::wstring& path     = changes_[row].path;
         const std::wstring  location = full ? RepoFilePath(workTree_, path)
                                             : std::wstring();
         paths.push_back(location.empty() ? path : location);

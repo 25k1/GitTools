@@ -24,17 +24,16 @@ int RunBranchInChild() {
         ShowError(nullptr, kTitle, L"No branches.");
         return 0;
     }
-    return ShowBranchWindow({L"gittools - branches - " + repo.root, repo.cwd,
-                             std::move(lr.branches)});
+    return ShowBranchWindow(
+        {L"gittools - branches - " + repo.root, repo.cwd, std::move(lr.branches)});
 }
 
 }
 
 int RunBranch(int argc, wchar_t** argv) {
-    return RunDetached(L"branch", argc, argv,
-                       [](const std::vector<std::wstring>&) {
-                           return RunGui(RunBranchInChild);
-                       });
+    return RunDetached(L"branch", argc, argv, [](const std::vector<std::wstring>&) {
+        return RunGui(RunBranchInChild);
+    });
 }
 
 }

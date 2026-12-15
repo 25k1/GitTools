@@ -21,8 +21,8 @@ protected:
     wxPanel* Panel() const { return panel_; }
 
     wxStaticText* AddLabel(const wchar_t* text);
-    void AddPane(wxWindow* pane, int proportion);
-    void FinishLayout(wxWindow* absorber, int outputShare);
+    void          AddPane(wxWindow* pane, int proportion);
+    void          FinishLayout(wxWindow* absorber, int outputShare);
 
     void RefreshTranscript();
     void RefreshStatus();

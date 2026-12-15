@@ -24,8 +24,7 @@ inline constexpr int kMaxLineWrap       = 10000;
 
 inline constexpr wchar_t kDiffViewCommand[] = L"diff-view";
 
-std::wstring ConfigGet(const std::wstring& key,
-                       const std::wstring& fallback = L"");
+std::wstring ConfigGet(const std::wstring& key, const std::wstring& fallback = L"");
 
 bool ConfigGetBool(const std::wstring& key, bool fallback);
 

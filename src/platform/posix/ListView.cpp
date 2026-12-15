@@ -31,9 +31,7 @@ public:
                              : wxString();
     }
 
-    bool SetValueByRow(const wxVariant&, unsigned, unsigned) override {
-        return false;
-    }
+    bool SetValueByRow(const wxVariant&, unsigned, unsigned) override { return false; }
 
 private:
     VirtualList& owner_;
@@ -70,8 +68,7 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
         contextMenu_(at);
     });
     Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
-        const bool menuKey =
-            IsKey(event, WXK_MENU) || IsKey(event, WXK_F10, wxMOD_SHIFT);
+        const bool menuKey = IsKey(event, WXK_MENU) || IsKey(event, WXK_F10, wxMOD_SHIFT);
         if (!menuKey || !contextMenu_) {
             event.Skip();
             return;
@@ -92,9 +89,8 @@ void VirtualList::ApplyColumnLayout() {
     ClearColumns();
     for (const size_t id : VisibleColumns(*columns_)) {
         const ColumnDef& def = columns_->columns[id];
-        AppendTextColumn(def.name, static_cast<unsigned>(id),
-                         wxDATAVIEW_CELL_INERT, widths_[id],
-                         def.right ? wxALIGN_RIGHT : wxALIGN_LEFT,
+        AppendTextColumn(def.name, static_cast<unsigned>(id), wxDATAVIEW_CELL_INERT,
+                         widths_[id], def.right ? wxALIGN_RIGHT : wxALIGN_LEFT,
                          wxDATAVIEW_COL_RESIZABLE);
     }
 }
@@ -150,7 +146,7 @@ bool VirtualList::AnchorAtSelection(wxPoint& at) {
     const long row = SelectedRow();
     if (row < 0) return false;
     const wxDataViewItem item = model_->GetItem(static_cast<unsigned>(row));
-    wxRect rect = GetItemRect(item);
+    wxRect               rect = GetItemRect(item);
     if (rect.IsEmpty()) {
         EnsureVisible(item);
         rect = GetItemRect(item);

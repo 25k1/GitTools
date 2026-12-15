@@ -59,12 +59,16 @@ void ToolFrame::FinishLayout(wxWindow* absorber, int outputShare) {
 }
 
 std::vector<MenuSection> ToolFrame::Menus() {
-    return {{L"&File", {
-        {L"&Debug output", [this] { ToggleDebugOutput(); }, true, true, DebugOutputFlag()},
-        OptionsEntry(),
-        kMenuSeparator,
-        CloseEntry(L"E&xit"),
-    }}};
+    return {
+        {L"&File",
+         {
+             {L"&Debug output", [this] { ToggleDebugOutput(); }, true, true,
+              DebugOutputFlag()},
+             OptionsEntry(),
+             kMenuSeparator,
+             CloseEntry(L"E&xit"),
+         }}
+    };
 }
 
 std::wstring ToolFrame::StatusText() const {
@@ -89,7 +93,7 @@ void ToolFrame::RefreshTranscript() {
 }
 
 void ToolFrame::ToggleDebugOutput() {
-    const bool on = !DebugOutputFlag();
+    const bool on     = !DebugOutputFlag();
     DebugOutputFlag() = on;
     ConfigSetBool(kDebugOutputKey, on);
     ApplyOutputVisibility();
@@ -104,8 +108,7 @@ void ToolFrame::ApplyOutputVisibility() {
     }
     sizer_->Show(outputLabel_, on);
     sizer_->Show(output_, on);
-    sizer_->GetItem(absorber_)->SetProportion(absorberBase_ +
-                                              (on ? 0 : outputShare_));
+    sizer_->GetItem(absorber_)->SetProportion(absorberBase_ + (on ? 0 : outputShare_));
     panel_->Layout();
 }
 

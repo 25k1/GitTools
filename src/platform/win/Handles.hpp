@@ -32,8 +32,8 @@ void ReadAll(HANDLE h, F&& consume) {
 }
 
 inline std::wstring FormatLastError(DWORD code) {
-    LPWSTR msg = nullptr;
-    const DWORD n = FormatMessageW(
+    LPWSTR      msg = nullptr;
+    const DWORD n   = FormatMessageW(
         FORMAT_MESSAGE_ALLOCATE_BUFFER | FORMAT_MESSAGE_FROM_SYSTEM |
             FORMAT_MESSAGE_IGNORE_INSERTS,
         nullptr, code, 0, reinterpret_cast<LPWSTR>(&msg), 0, nullptr);

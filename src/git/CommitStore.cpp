@@ -42,17 +42,16 @@ size_t DecodeHex(std::basic_string_view<CharT> hex, uint8_t (&out)[32]) {
 template <typename S>
 S EncodeHex(const uint8_t* bytes, size_t digits) {
     static constexpr char kDigits[] = "0123456789abcdef";
-    S out(digits, '0');
+    S                     out(digits, '0');
     for (size_t i = 0; i < digits; ++i) {
         const uint8_t b = bytes[i / 2];
-        out[i] = static_cast<typename S::value_type>(
+        out[i]          = static_cast<typename S::value_type>(
             kDigits[(i % 2 == 0) ? (b >> 4) : (b & 0xF)]);
     }
     return out;
 }
 
-bool SplitFields(std::string_view s, char delim, std::string_view* out,
-                 size_t count) {
+bool SplitFields(std::string_view s, char delim, std::string_view* out, size_t count) {
     size_t start = 0;
     for (size_t n = 0; n + 1 < count; ++n) {
         const size_t end = s.find(delim, start);
@@ -80,15 +79,15 @@ void CivilFromDays(int64_t z, int64_t& y, unsigned& m, unsigned& d) {
     const unsigned yoe = (doe - doe / 1460 + doe / 36524 - doe / 146096) / 365;
     const unsigned doy = doe - (365 * yoe + yoe / 4 - yoe / 100);
     const unsigned mp  = (5 * doy + 2) / 153;
-    d = doy - (153 * mp + 2) / 5 + 1;
-    m = (mp < 10) ? mp + 3 : mp - 9;
-    y = static_cast<int64_t>(yoe) + era * 400 + ((m <= 2) ? 1 : 0);
+    d                  = doy - (153 * mp + 2) / 5 + 1;
+    m                  = (mp < 10) ? mp + 3 : mp - 9;
+    y                  = static_cast<int64_t>(yoe) + era * 400 + ((m <= 2) ? 1 : 0);
 }
 
 template <typename S>
 void AppendPadded(S& out, int64_t value, int width) {
     typename S::value_type digits[20];
-    int n = 0;
+    int                    n = 0;
     do {
         digits[n++] = static_cast<typename S::value_type>('0' + value % 10);
         value /= 10;
@@ -103,7 +102,7 @@ S FormatDate(uint32_t packed) {
     unsigned m = 0, d = 0;
     CivilFromDays(packed / 86400, y, m, d);
     const uint32_t secs = packed % 86400;
-    using C = typename S::value_type;
+    using C             = typename S::value_type;
     S out;
     out.reserve(19);
     AppendPadded(out, y, 4);
@@ -130,16 +129,15 @@ bool ParseNumber(std::string_view s, size_t pos, size_t len, unsigned& out) {
 bool PackDate(std::string_view s, uint32_t& packed) {
     if (s.size() != 19) return false;
     unsigned y = 0, mo = 0, d = 0, h = 0, mi = 0, se = 0;
-    if (!ParseNumber(s, 0, 4, y)   || !ParseNumber(s, 5, 2, mo) ||
-        !ParseNumber(s, 8, 2, d)   || !ParseNumber(s, 11, 2, h) ||
+    if (!ParseNumber(s, 0, 4, y) || !ParseNumber(s, 5, 2, mo) ||
+        !ParseNumber(s, 8, 2, d) || !ParseNumber(s, 11, 2, h) ||
         !ParseNumber(s, 14, 2, mi) || !ParseNumber(s, 17, 2, se)) {
         return false;
     }
     if (mo < 1 || mo > 12 || d < 1 || d > 31 || h > 23 || mi > 59 || se > 59) {
         return false;
     }
-    const int64_t total = DaysFromCivil(y, mo, d) * 86400 +
-                          h * 3600 + mi * 60 + se;
+    const int64_t total = DaysFromCivil(y, mo, d) * 86400 + h * 3600 + mi * 60 + se;
     if (total < 0 || total >= kTextDate) return false;
     packed = static_cast<uint32_t>(total);
     return FormatDate<std::string>(packed) == s;
@@ -214,7 +212,7 @@ std::wstring CommitStore::Sha(size_t i) const {
 }
 
 size_t CommitStore::IndexOf(std::wstring_view sha) const {
-    uint8_t target[32];
+    uint8_t      target[32];
     const size_t len = DecodeHex(sha, target);
     if (len == 0 || len != hashLen_) return npos;
     size_t index = 0;
@@ -241,11 +239,10 @@ bool CommitStore::NeedsRestore(size_t i) const {
 std::string CommitStore::Revisions(size_t i) const {
     const Page&  page  = pages_[Locate(i).page];
     const size_t count = PageCount(page);
-    std::string out;
+    std::string  out;
     out.reserve(count * (hashLen_ * 2 + 1));
     for (size_t slot = 0; slot < count; ++slot) {
-        out += EncodeHex<std::string>(page.hashes.data() + slot * hashLen_,
-                                      hashLen_ * 2);
+        out += EncodeHex<std::string>(page.hashes.data() + slot * hashLen_, hashLen_ * 2);
         out += '\n';
     }
     return out;
@@ -253,26 +250,25 @@ std::string CommitStore::Revisions(size_t i) const {
 
 bool CommitStore::Restore(size_t i, std::string_view output) {
     const size_t index = Locate(i).page;
-    Page& page = pages_[index];
+    Page&        page  = pages_[index];
     if (!page.unloaded) return true;
 
     const size_t expected = PageCount(page);
-    Page fresh;
+    Page         fresh;
     fresh.rows.reserve(expected);
-    bool ok = true;
+    bool   ok    = true;
     size_t start = 0;
     while (ok && start <= output.size()) {
         const size_t nul = output.find('\0', start);
         const size_t end = (nul == std::string_view::npos) ? output.size() : nul;
         const std::string_view record = output.substr(start, end - start);
-        start = end + 1;
+        start                         = end + 1;
 
         Parsed p;
         if (!Parse(record, p)) continue;
         const size_t slot = fresh.rows.size();
-        ok = slot < expected && p.hashLen == hashLen_ &&
-             std::memcmp(p.hash, page.hashes.data() + slot * hashLen_,
-                         hashLen_) == 0;
+        ok                = slot < expected && p.hashLen == hashLen_ &&
+             std::memcmp(p.hash, page.hashes.data() + slot * hashLen_, hashLen_) == 0;
         if (ok) AddRow(fresh, p);
     }
     if (!ok || fresh.rows.size() != expected) {
@@ -291,8 +287,7 @@ void CommitStore::AddRow(Page& page, const Parsed& p) {
     Row r{};
     r.text      = static_cast<uint32_t>(page.text.size());
     r.person    = Intern(p.name, p.email);
-    r.abbrevLen = static_cast<uint8_t>(
-        std::min(p.abbrev.size(), p.hashLen * 2));
+    r.abbrevLen = static_cast<uint8_t>(std::min(p.abbrev.size(), p.hashLen * 2));
     if (!PackDate(p.date, r.date)) {
         r.date    = kTextDate;
         r.dateLen = static_cast<uint8_t>(p.date.size());
@@ -303,7 +298,7 @@ void CommitStore::AddRow(Page& page, const Parsed& p) {
 }
 
 void CommitStore::Seal(size_t index) {
-    Page& page = pages_[index];
+    Page& page  = pages_[index];
     page.sealed = true;
     if (codec_.Pack(page.text, page.packed)) {
         page.rawSize = static_cast<uint32_t>(page.text.size());
@@ -373,8 +368,8 @@ std::string_view CommitStore::PageText(size_t index) const {
         if (cached.page == index) return cached.text;
     }
     CachedPage& slot = cache_[cacheNext_];
-    cacheNext_ = (cacheNext_ + 1) % std::size(cache_);
-    slot.page  = index;
+    cacheNext_       = (cacheNext_ + 1) % std::size(cache_);
+    slot.page        = index;
     if (!codec_.Unpack(page.packed, page.rawSize, slot.text)) slot.text.clear();
     return slot.text;
 }
@@ -384,16 +379,14 @@ std::string_view CommitStore::Text(const Located& at) const {
     if (at.slot >= rows.size()) return {};
     const std::string_view all   = PageText(at.page);
     const size_t           begin = rows[at.slot].text;
-    const size_t           end   = (at.slot + 1 < rows.size())
-                                       ? rows[at.slot + 1].text
-                                       : all.size();
+    const size_t end = (at.slot + 1 < rows.size()) ? rows[at.slot + 1].text : all.size();
     if (begin > end || end > all.size()) return {};
     return all.substr(begin, end - begin);
 }
 
 std::wstring CommitStore::Hash(const Located& at) const {
-    return EncodeHex<std::wstring>(
-        pages_[at.page].hashes.data() + at.slot * hashLen_, hashLen_ * 2);
+    return EncodeHex<std::wstring>(pages_[at.page].hashes.data() + at.slot * hashLen_,
+                                   hashLen_ * 2);
 }
 
 std::string_view CommitStore::DateText(const Row& r, std::string_view text) {
@@ -411,8 +404,8 @@ uint32_t CommitStore::Intern(std::string_view name, std::string_view email) {
     key.append(name);
     key += kPersonSeparator;
     key.append(email);
-    auto [it, inserted] = personIndex_.try_emplace(
-        std::move(key), static_cast<uint32_t>(people_.size()));
+    auto [it, inserted] = personIndex_.try_emplace(std::move(key),
+                                                   static_cast<uint32_t>(people_.size()));
     if (inserted) people_.push_back(&it->first);
     return it->second;
 }

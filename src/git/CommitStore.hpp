@@ -71,20 +71,20 @@ private:
 
     static bool Parse(std::string_view record, Parsed& out);
 
-    void             AddRow(Page& page, const Parsed& p);
-    void             Seal(size_t index);
-    void             Unload(size_t index);
-    void             EnforceLimit();
-    void             Forget(size_t index) const;
-    void             Touch(size_t index) const;
-    size_t           PageCount(const Page& page) const;
-    Located          Locate(size_t i) const;
-    std::string_view PageText(size_t index) const;
-    std::string_view Text(const Located& at) const;
-    std::wstring     Hash(const Located& at) const;
+    void                    AddRow(Page& page, const Parsed& p);
+    void                    Seal(size_t index);
+    void                    Unload(size_t index);
+    void                    EnforceLimit();
+    void                    Forget(size_t index) const;
+    void                    Touch(size_t index) const;
+    size_t                  PageCount(const Page& page) const;
+    Located                 Locate(size_t i) const;
+    std::string_view        PageText(size_t index) const;
+    std::string_view        Text(const Located& at) const;
+    std::wstring            Hash(const Located& at) const;
     static std::string_view DateText(const Row& r, std::string_view text);
     static std::string_view SubjectText(const Row& r, std::string_view text);
-    uint32_t         Intern(std::string_view name, std::string_view email);
+    uint32_t                Intern(std::string_view name, std::string_view email);
 
     std::vector<Page>                         pages_;
     std::unordered_map<std::string, uint32_t> personIndex_;
@@ -94,8 +94,8 @@ private:
     size_t                                    residentLimit_ = 0;
     mutable TextCodec                         codec_;
     mutable CachedPage                        cache_[4];
-    mutable size_t                            cacheNext_     = 0;
-    mutable uint64_t                          tick_          = 0;
+    mutable size_t                            cacheNext_ = 0;
+    mutable uint64_t                          tick_      = 0;
 };
 
 }

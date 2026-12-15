@@ -30,7 +30,8 @@ struct DateBound {
     bool IsSet() const { return enabled->GetValue(); }
 
     std::wstring Value() const {
-        return IsSet() ? picker->GetValue().FormatISODate().ToStdWstring() : std::wstring();
+        return IsSet() ? picker->GetValue().FormatISODate().ToStdWstring()
+                       : std::wstring();
     }
 };
 
@@ -57,14 +58,14 @@ DateBound AddBound(wxDialog& dialog, wxSizer* sizer, const wchar_t* check,
 }
 
 bool ShowDateFilterDialog(wxWindow* owner, DateRange& range) {
-    wxDialog dialog(owner, wxID_ANY, kTitle);
+    wxDialog         dialog(owner, wxID_ANY, kTitle);
     const int        gap   = dialog.FromDIP(8);
     const wxDateTime today = wxDateTime::Today();
 
-    auto* sizer = new wxBoxSizer(wxVERTICAL);
-    const DateBound since = AddBound(dialog, sizer, L"Filter by &start date", L"Start date:",
-                                     range.since, today - wxDateSpan::Days(kDefaultSpanDays),
-                                     gap);
+    auto*           sizer = new wxBoxSizer(wxVERTICAL);
+    const DateBound since = AddBound(dialog, sizer, L"Filter by &start date",
+                                     L"Start date:", range.since,
+                                     today - wxDateSpan::Days(kDefaultSpanDays), gap);
     const DateBound until = AddBound(dialog, sizer, L"Filter by &end date", L"End date:",
                                      range.until, today, gap);
     FinishDialog(dialog, sizer, gap);
@@ -72,7 +73,8 @@ bool ShowDateFilterDialog(wxWindow* owner, DateRange& range) {
     dialog.Bind(wxEVT_BUTTON, [&](wxCommandEvent& event) {
         if (since.IsSet() && until.IsSet() &&
             since.picker->GetValue() > until.picker->GetValue()) {
-            ShowError(&dialog, kTitle, L"The start date must not be later than the end date.");
+            ShowError(&dialog, kTitle,
+                      L"The start date must not be later than the end date.");
             since.picker->SetFocus();
             return;
         }

@@ -13,31 +13,31 @@ namespace {
 constexpr wchar_t kHiddenPrefix = L'-';
 
 constexpr ColumnDef kCommitDefs[] = {
-    {L"subject",    L"Subject",    520},
-    {L"author",     L"Author",     160},
-    {L"date",       L"Date",       140},
-    {L"insertions", L"Insertions",  80, true},
-    {L"deletions",  L"Deletions",   80, true},
+    {L"subject", L"Subject", 520},
+    {L"author", L"Author", 160},
+    {L"date", L"Date", 140},
+    {L"insertions", L"Insertions", 80, true},
+    {L"deletions", L"Deletions", 80, true},
 };
 
 constexpr ColumnDef kChangeDefs[] = {
-    {L"name",       L"Name",       540},
-    {L"state",      L"State",       60},
-    {L"insertions", L"Insertions",  80, true},
-    {L"deletions",  L"Deletions",   80, true},
+    {L"name", L"Name", 540},
+    {L"state", L"State", 60},
+    {L"insertions", L"Insertions", 80, true},
+    {L"deletions", L"Deletions", 80, true},
 };
 
 constexpr ColumnDef kBranchDefs[] = {
     {L"name",     L"Name",     360},
-    {L"state",    L"State",     50},
+    {L"state",    L"State",    50 },
     {L"upstream", L"Upstream", 200},
     {L"subject",  L"Subject",  400},
 };
 
 }
 
-const ColumnSet kCommitColumns{L"Commits",  L"commitcolumns", kCommitDefs};
-const ColumnSet kChangeColumns{L"Changes",  L"changecolumns", kChangeDefs};
+const ColumnSet kCommitColumns{L"Commits", L"commitcolumns", kCommitDefs};
+const ColumnSet kChangeColumns{L"Changes", L"changecolumns", kChangeDefs};
 const ColumnSet kBranchColumns{L"Branches", L"branchcolumns", kBranchDefs};
 
 std::span<const ColumnSet* const> ColumnSets() {

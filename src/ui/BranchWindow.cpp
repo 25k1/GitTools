@@ -28,9 +28,9 @@ protected:
 
 private:
     std::wstring BranchCell(long row, long column) const;
-    void ShowBranches();
-    void Reload();
-    void OnCheckout();
+    void         ShowBranches();
+    void         Reload();
+    void         OnCheckout();
 
     BranchWindowParams params_;
     VirtualList*       list_ = nullptr;
@@ -39,10 +39,9 @@ private:
 BranchFrame::BranchFrame(BranchWindowParams params)
     : ToolFrame(params.title, wxSize(960, 620)), params_(std::move(params)) {
     AddLabel(L"&Branches");
-    list_ = new VirtualList(Panel(), false, kBranchColumns,
-                            [this](long row, long column) {
-        return BranchCell(row, column);
-    });
+    list_ = new VirtualList(
+        Panel(), false, kBranchColumns,
+        [this](long row, long column) { return BranchCell(row, column); });
     AddPane(list_, 70);
     FinishLayout(list_, 30);
     ShowBranches();
@@ -64,7 +63,7 @@ std::wstring BranchFrame::BranchCell(long row, long column) const {
         case kBranchState:    return b->isCurrent ? L"*" : L"";
         case kBranchUpstream: return b->upstream;
         case kBranchSubject:  return b->subject;
-        default: return {};
+        default:              return {};
     }
 }
 

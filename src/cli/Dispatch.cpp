@@ -23,12 +23,12 @@ namespace {
 
 int RunTestGit() {
     ProcessResult r = RunGit({L"--version"});
-    std::wstring text;
+    std::wstring  text;
     if (!r.started) {
         text = GitFailure(L"git --version", r);
     } else {
-        text = L"git --version (exit " + std::to_wstring(r.exitCode) +
-               L")\n\nstdout:\n" + Utf8ToWide(r.stdoutText);
+        text = L"git --version (exit " + std::to_wstring(r.exitCode) + L")\n\nstdout:\n" +
+               Utf8ToWide(r.stdoutText);
         if (!r.stderrText.empty()) {
             text += L"\nstderr:\n" + Utf8ToWide(r.stderrText);
         }
@@ -51,7 +51,8 @@ int RunUsage() {
         L"  gittools log-range OLD NEW     open the log window for OLD..NEW\n"
         L"  gittools branch                open the branch switcher\n"
         L"  gittools diff-view             show a diff read from standard input\n"
-        L"  gittools install-alias         add `git pl` / `git lg` / `git br` to ~/.gitconfig\n"
+        L"  gittools install-alias         add `git pl` / `git lg` / `git br` to "
+        L"~/.gitconfig\n"
         L"  gittools uninstall-alias       remove those aliases\n"
         L"  gittools install-diff          open `git diff` in gittools (pager.diff)\n"
         L"  gittools uninstall-diff        restore the normal `git diff` pager\n"
@@ -77,18 +78,18 @@ struct Command {
 };
 
 constexpr Command kCommands[] = {
-    {L"--version",       WithoutArgs<RunVersion>,             Console::Keep},
-    {L"-v",              WithoutArgs<RunVersion>,             Console::Keep},
-    {L"test-git",        WithoutArgs<RunTestGit>,             Console::Free},
+    {L"--version",       WithoutArgs<RunVersion>,             Console::Keep             },
+    {L"-v",              WithoutArgs<RunVersion>,             Console::Keep             },
+    {L"test-git",        WithoutArgs<RunTestGit>,             Console::Free             },
     {L"pull-log",        RunPullLog,                          Console::KeepUntilDetached},
     {L"log",             RunLog,                              Console::KeepUntilDetached},
-    {L"log-range",       RunLogRange,                         Console::Free},
+    {L"log-range",       RunLogRange,                         Console::Free             },
     {L"branch",          RunBranch,                           Console::KeepUntilDetached},
     {kDiffViewCommand,   RunDiffView,                         Console::KeepUntilDetached},
-    {L"install-alias",   WithoutArgs<RunInstallAlias>,        Console::Keep},
-    {L"uninstall-alias", WithoutArgs<RunUninstallAlias>,      Console::Keep},
-    {L"install-diff",    WithoutArgs<RunInstallDiffViewer>,   Console::Keep},
-    {L"uninstall-diff",  WithoutArgs<RunUninstallDiffViewer>, Console::Keep},
+    {L"install-alias",   WithoutArgs<RunInstallAlias>,        Console::Keep             },
+    {L"uninstall-alias", WithoutArgs<RunUninstallAlias>,      Console::Keep             },
+    {L"install-diff",    WithoutArgs<RunInstallDiffViewer>,   Console::Keep             },
+    {L"uninstall-diff",  WithoutArgs<RunUninstallDiffViewer>, Console::Keep             },
 };
 
 }
@@ -96,16 +97,15 @@ constexpr Command kCommands[] = {
 int Dispatch(int argc, wchar_t** argv) {
     EnterGitPrefix();
 
-    const std::wstring_view name =
-        (argc >= 2) ? std::wstring_view{argv[1]} : std::wstring_view{};
-    const auto command = std::ranges::find(kCommands, name, &Command::name);
-    const bool found   = command != std::end(kCommands);
+    const std::wstring_view name    = (argc >= 2) ? std::wstring_view{argv[1]}
+                                                  : std::wstring_view{};
+    const auto              command = std::ranges::find(kCommands, name, &Command::name);
+    const bool              found   = command != std::end(kCommands);
 
-    const Console console = found ? command->console : Console::Free;
-    const bool keepConsole =
-        console == Console::Keep ||
-        (console == Console::KeepUntilDetached &&
-         !IsDetachedInvocation(argc, argv));
+    const Console console     = found ? command->console : Console::Free;
+    const bool    keepConsole = console == Console::Keep ||
+                             (console == Console::KeepUntilDetached &&
+                              !IsDetachedInvocation(argc, argv));
     if (!keepConsole) ReleaseConsole();
     if (console == Console::Keep) UseUtf8Console();
 

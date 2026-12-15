@@ -30,7 +30,7 @@ std::wstring ExpandEnv(const std::wstring& s) {
     const DWORD n = ExpandEnvironmentStringsW(s.c_str(), nullptr, 0);
     if (n == 0) return s;
     std::wstring out(n, L'\0');
-    const DWORD written = ExpandEnvironmentStringsW(s.c_str(), out.data(), n);
+    const DWORD  written = ExpandEnvironmentStringsW(s.c_str(), out.data(), n);
     if (written == 0 || written > n) return s;
     out.resize(written - 1);
     return out;
@@ -48,8 +48,8 @@ std::wstring ReadRegString(HKEY root, const wchar_t* subKey) {
     if (!key) return {};
 
     std::wstring out;
-    DWORD type  = 0;
-    DWORD bytes = 0;
+    DWORD        type  = 0;
+    DWORD        bytes = 0;
     if (RegQueryValueExW(key, nullptr, nullptr, &type, nullptr, &bytes) ==
             ERROR_SUCCESS &&
         (type == REG_SZ || type == REG_EXPAND_SZ) && bytes >= sizeof(wchar_t)) {
@@ -69,9 +69,8 @@ std::wstring ExtractExecutable(const std::wstring& command) {
     if (start == std::wstring::npos) return {};
     if (command[start] == L'"') {
         const size_t end = command.find(L'"', start + 1);
-        return end == std::wstring::npos
-                   ? std::wstring()
-                   : command.substr(start + 1, end - start - 1);
+        return end == std::wstring::npos ? std::wstring()
+                                         : command.substr(start + 1, end - start - 1);
     }
     return command.substr(start, command.find(L' ', start) - start);
 }
@@ -96,8 +95,8 @@ void AppendArg(std::wstring& args, const std::wstring& arg) {
 }
 
 bool Launch(const std::wstring& file, const std::wstring& args) {
-    HINSTANCE rc = ShellExecuteW(nullptr, nullptr, file.c_str(), args.c_str(),
-                                 nullptr, SW_SHOWNORMAL);
+    HINSTANCE rc = ShellExecuteW(nullptr, nullptr, file.c_str(), args.c_str(), nullptr,
+                                 SW_SHOWNORMAL);
     return reinterpret_cast<INT_PTR>(rc) > 32;
 }
 
@@ -119,11 +118,12 @@ std::wstring ParentDirectory(const std::wstring& path) {
 }
 
 bool PathExists(const std::wstring& path) {
-    return !path.empty() &&
-           GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
+    return !path.empty() && GetFileAttributesW(path.c_str()) != INVALID_FILE_ATTRIBUTES;
 }
 
-void ResetEditorCache() { EditorCache() = EditorCacheData(); }
+void ResetEditorCache() {
+    EditorCache() = EditorCacheData();
+}
 
 std::wstring FindEditor() {
     EditorCacheData& cache = EditorCache();
@@ -136,17 +136,16 @@ std::wstring FindEditor() {
         const std::wstring exe = ExtractExecutable(configured);
         if (!exe.empty() && PathExists(exe)) {
             size_t used = configured.find(exe);
-            used = used == std::wstring::npos ? exe.size() : used + exe.size();
+            used        = used == std::wstring::npos ? exe.size() : used + exe.size();
             if (used < configured.size() && configured[used] == L'"') ++used;
-            cache.args = Trim(std::wstring_view(configured).substr(used));
+            cache.args        = Trim(std::wstring_view(configured).substr(used));
             return cache.path = exe;
         }
     }
 
     const std::wstring candidates[] = {
         ExtractExecutable(ReadRegString(
-            HKEY_CLASSES_ROOT,
-            L"Applications\\notepad++.exe\\shell\\open\\command")),
+            HKEY_CLASSES_ROOT, L"Applications\\notepad++.exe\\shell\\open\\command")),
         ReadRegString(
             HKEY_LOCAL_MACHINE,
             L"SOFTWARE\\Microsoft\\Windows\\CurrentVersion\\App Paths\\notepad++.exe"),

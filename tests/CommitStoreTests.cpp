@@ -18,8 +18,8 @@ std::string HashOf(size_t i) {
 std::string Record(size_t i) {
     const std::string hash = HashOf(i);
     return hash + '\x1f' + hash.substr(0, 7) + '\x1f' + "Ann Author" + '\x1f' +
-           "ann@example.com" + '\x1f' + "2024-01-02 03:04:05" + '\x1f' +
-           "Subject " + std::to_string(i);
+           "ann@example.com" + '\x1f' + "2024-01-02 03:04:05" + '\x1f' + "Subject " +
+           std::to_string(i);
 }
 
 std::wstring Wide(const std::string& s) {
@@ -50,7 +50,7 @@ TEST_CASE("CommitStore returns appended commits") {
 }
 
 TEST_CASE("CommitStore keeps a date it cannot pack as text") {
-    CommitStore store;
+    CommitStore       store;
     const std::string hash = HashOf(0);
     REQUIRE(store.Append(hash + '\x1f' + "abc1234" + '\x1f' + "A" + '\x1f' + "a@b" +
                          '\x1f' + "3 days ago" + '\x1f' + "Relative"));
@@ -61,7 +61,7 @@ TEST_CASE("CommitStore keeps a date it cannot pack as text") {
 
 TEST_CASE("CommitStore unloads far pages and restores them") {
     constexpr size_t kCount = 3 * 4096 + 10;
-    CommitStore store;
+    CommitStore      store;
     for (size_t i = 0; i < kCount; ++i) REQUIRE(store.Append(Record(i)));
     CHECK(store.At(5000).subject == L"Subject 5000");
 
@@ -82,7 +82,7 @@ TEST_CASE("CommitStore unloads far pages and restores them") {
 
 TEST_CASE("CommitStore rejects a restore that does not match the page") {
     constexpr size_t kCount = 2 * 4096 + 1;
-    CommitStore store;
+    CommitStore      store;
     for (size_t i = 0; i < kCount; ++i) REQUIRE(store.Append(Record(i)));
     store.SetResidentLimit(1);
     REQUIRE(store.NeedsRestore(0));

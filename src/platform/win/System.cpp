@@ -13,12 +13,11 @@ namespace {
 void WriteConsoleLine(DWORD stdHandle, const std::wstring& s) {
     HANDLE h = GetStdHandle(stdHandle);
     if (h == nullptr || h == INVALID_HANDLE_VALUE) return;
-    const std::wstring line = s + L"\r\n";
-    DWORD written = 0;
-    DWORD mode    = 0;
+    const std::wstring line    = s + L"\r\n";
+    DWORD              written = 0;
+    DWORD              mode    = 0;
     if (GetConsoleMode(h, &mode)) {
-        WriteConsoleW(h, line.data(), static_cast<DWORD>(line.size()),
-                      &written, nullptr);
+        WriteConsoleW(h, line.data(), static_cast<DWORD>(line.size()), &written, nullptr);
     } else {
         WriteAll(h, WideToUtf8(line));
     }
@@ -27,11 +26,9 @@ void WriteConsoleLine(DWORD stdHandle, const std::wstring& s) {
 }
 
 std::wstring ExecutablePath() {
-    wchar_t buf[MAX_PATH * 4];
-    const DWORD n = GetModuleFileNameW(nullptr, buf,
-                                       static_cast<DWORD>(std::size(buf)));
-    return (n == 0 || n >= std::size(buf)) ? std::wstring()
-                                           : std::wstring(buf, n);
+    wchar_t     buf[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+    return (n == 0 || n >= std::size(buf)) ? std::wstring() : std::wstring(buf, n);
 }
 
 std::wstring CurrentDirectory() {
@@ -44,7 +41,7 @@ std::wstring CurrentDirectory() {
 
 void EnterGitPrefix() {
     constexpr wchar_t kName[] = L"GIT_PREFIX";
-    const DWORD len = GetEnvironmentVariableW(kName, nullptr, 0);
+    const DWORD       len     = GetEnvironmentVariableW(kName, nullptr, 0);
     if (len == 0) return;
     std::wstring prefix(len, L'\0');
     prefix.resize(GetEnvironmentVariableW(kName, prefix.data(), len));
@@ -52,8 +49,7 @@ void EnterGitPrefix() {
     SetEnvironmentVariableW(kName, nullptr);
 }
 
-bool SpawnDetachedProcess(const std::wstring& cwd,
-                          const std::wstring& executable,
+bool SpawnDetachedProcess(const std::wstring& cwd, const std::wstring& executable,
                           const std::vector<std::wstring>& args) {
     std::wstring cmdLine = BuildCommandLine(executable, args);
     STARTUPINFOW si{};
@@ -75,7 +71,7 @@ std::wstring LastSystemError() {
 }
 
 bool ReadStandardInput(std::string& bytes) {
-    HANDLE in = GetStdHandle(STD_INPUT_HANDLE);
+    HANDLE in   = GetStdHandle(STD_INPUT_HANDLE);
     DWORD  mode = 0;
     if (in == nullptr || in == INVALID_HANDLE_VALUE || GetConsoleMode(in, &mode)) {
         return false;
@@ -88,18 +84,17 @@ std::string ReadFileBytes(const std::wstring& path) {
     constexpr LONGLONG kMaxBytes = 32LL * 1024 * 1024;
 
     HANDLE file = CreateFileW(path.c_str(), GENERIC_READ,
-                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr,
-                              OPEN_EXISTING, FILE_ATTRIBUTE_NORMAL, nullptr);
+                              FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                              FILE_ATTRIBUTE_NORMAL, nullptr);
     if (file == INVALID_HANDLE_VALUE) return {};
 
-    std::string out;
+    std::string   out;
     LARGE_INTEGER size{};
-    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 &&
-        size.QuadPart <= kMaxBytes) {
+    if (GetFileSizeEx(file, &size) && size.QuadPart > 0 && size.QuadPart <= kMaxBytes) {
         out.resize(static_cast<size_t>(size.QuadPart));
-        DWORD read = 0;
-        const BOOL ok = ReadFile(file, out.data(),
-                                 static_cast<DWORD>(out.size()), &read, nullptr);
+        DWORD      read = 0;
+        const BOOL ok = ReadFile(file, out.data(), static_cast<DWORD>(out.size()), &read,
+                                 nullptr);
         out.resize(ok ? read : 0);
     }
     CloseHandle(file);
@@ -109,15 +104,15 @@ std::string ReadFileBytes(const std::wstring& path) {
 }
 
 std::wstring WriteTempFile(std::string_view bytes) {
-    wchar_t dir[MAX_PATH + 1];
+    wchar_t     dir[MAX_PATH + 1];
     const DWORD n = GetTempPathW(static_cast<DWORD>(std::size(dir)), dir);
     if (n == 0 || n >= std::size(dir)) return {};
     wchar_t path[MAX_PATH];
     if (GetTempFileNameW(dir, L"gtd", 0, path) == 0) return {};
 
-    HANDLE file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
-                              FILE_ATTRIBUTE_TEMPORARY, nullptr);
-    const bool ok = file != INVALID_HANDLE_VALUE && WriteAll(file, bytes);
+    HANDLE     file = CreateFileW(path, GENERIC_WRITE, 0, nullptr, CREATE_ALWAYS,
+                                  FILE_ATTRIBUTE_TEMPORARY, nullptr);
+    const bool ok   = file != INVALID_HANDLE_VALUE && WriteAll(file, bytes);
     if (file != INVALID_HANDLE_VALUE) CloseHandle(file);
     if (!ok) {
         const DWORD error = GetLastError();

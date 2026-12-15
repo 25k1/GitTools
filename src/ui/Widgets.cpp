@@ -17,8 +17,10 @@ namespace git_tools {
 void BindKey(wxWindow* window, int key, int modifiers, std::function<void()> action,
              const wxEventTypeTag<wxKeyEvent>& type) {
     window->Bind(type, [key, modifiers, action = std::move(action)](wxKeyEvent& event) {
-        if (IsKey(event, key, modifiers)) action();
-        else                              event.Skip();
+        if (IsKey(event, key, modifiers))
+            action();
+        else
+            event.Skip();
     });
 }
 
@@ -89,7 +91,8 @@ bool RunShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
 void ShowPopupMenu(wxWindow* owner, const wxPoint& at,
                    std::span<const MenuEntry> entries) {
     const std::unique_ptr<wxMenu> menu(BuildMenu(entries, kPopupFirstId));
-    RunMenuEntry(entries, owner->GetPopupMenuSelectionFromUser(*menu, at) - kPopupFirstId);
+    RunMenuEntry(entries,
+                 owner->GetPopupMenuSelectionFromUser(*menu, at) - kPopupFirstId);
 }
 
 wxSizer* LabeledRow(wxWindow* label, wxWindow* control, int gap) {
@@ -106,8 +109,8 @@ wxCheckBox* CreateCheckBox(wxWindow* parent, const wchar_t* label, bool value) {
 }
 
 void FinishDialog(wxDialog& dialog, wxSizer* sizer, int gap) {
-    sizer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0,
-               wxEXPAND | wxALL, gap);
+    sizer->Add(dialog.CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL,
+               gap);
     dialog.SetSizerAndFit(sizer);
     dialog.CentreOnParent();
 }

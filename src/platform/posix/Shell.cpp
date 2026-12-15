@@ -29,13 +29,15 @@ EditorCacheData& EditorCache() {
 
 std::vector<std::wstring> SplitCommand(std::wstring_view command) {
     std::vector<std::wstring> parts;
-    std::wstring current;
-    bool    inToken = false;
-    wchar_t quote   = 0;
+    std::wstring              current;
+    bool                      inToken = false;
+    wchar_t                   quote   = 0;
     for (wchar_t c : command) {
         if (quote) {
-            if (c == quote) quote = 0;
-            else            current += c;
+            if (c == quote)
+                quote = 0;
+            else
+                current += c;
         } else if (c == L'"' || c == L'\'') {
             quote   = c;
             inToken = true;
@@ -77,13 +79,11 @@ std::wstring BaseName(const std::wstring& path) {
 
 bool AppendLineArgs(std::vector<std::wstring>& args, const std::wstring& editor,
                     const std::wstring& path, int line) {
-    constexpr std::wstring_view kGoto[]     = {L"code", L"codium", L"code-oss",
-                                               L"cursor"};
-    constexpr std::wstring_view kSuffix[]   = {L"subl", L"sublime_text", L"zed"};
-    constexpr std::wstring_view kPlus[]     = {L"gedit", L"geany", L"mousepad",
-                                               L"pluma", L"xed", L"gvim",
-                                               L"vim", L"nvim", L"emacs",
-                                               L"emacsclient", L"nano"};
+    constexpr std::wstring_view kGoto[]   = {L"code", L"codium", L"code-oss", L"cursor"};
+    constexpr std::wstring_view kSuffix[] = {L"subl", L"sublime_text", L"zed"};
+    constexpr std::wstring_view kPlus[]   = {
+        L"gedit", L"geany", L"mousepad", L"pluma",       L"xed", L"gvim",
+        L"vim",   L"nvim",  L"emacs",    L"emacsclient", L"nano"};
     constexpr std::wstring_view kLineFlag[] = {L"kate", L"kwrite"};
 
     const std::wstring name = BaseName(editor);
@@ -109,7 +109,7 @@ bool AppendLineArgs(std::vector<std::wstring>& args, const std::wstring& editor,
 bool ReplaceAll(std::wstring& text, std::wstring_view from, const std::wstring& to) {
     bool replaced = false;
     for (size_t pos = text.find(from); pos != std::wstring::npos;
-         pos = text.find(from, pos + to.size())) {
+         pos        = text.find(from, pos + to.size())) {
         text.replace(pos, from.size(), to);
         replaced = true;
     }
@@ -137,7 +137,9 @@ bool PathExists(const std::wstring& path) {
     return !path.empty() && stat(WideToUtf8(path).c_str(), &info) == 0;
 }
 
-void ResetEditorCache() { EditorCache() = EditorCacheData(); }
+void ResetEditorCache() {
+    EditorCache() = EditorCacheData();
+}
 
 std::wstring FindEditor() {
     EditorCacheData& cache = EditorCache();
@@ -166,11 +168,11 @@ bool OpenWithEditor(const std::wstring& path, int line) {
     if (editor.empty()) return false;
 
     std::vector<std::wstring> args;
-    bool lineUsed = false;
-    bool pathUsed = false;
+    bool                      lineUsed = false;
+    bool                      pathUsed = false;
     for (std::wstring arg : EditorCache().args) {
-        lineUsed = ReplaceAll(arg, L"%L", line > 0 ? std::to_wstring(line)
-                                                   : std::wstring()) ||
+        lineUsed = ReplaceAll(arg, L"%L",
+                              line > 0 ? std::to_wstring(line) : std::wstring()) ||
                    lineUsed;
         pathUsed = ReplaceAll(arg, L"%1", path) || pathUsed;
         args.push_back(std::move(arg));

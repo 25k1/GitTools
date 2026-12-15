@@ -24,7 +24,7 @@ public:
     ChangeList(wxWindow* parent, std::wstring workTree, DiffSource source);
 
     const std::vector<FileChange>& Changes() const { return changes_; }
-    void SetChanges(std::vector<FileChange> changes);
+    void                           SetChanges(std::vector<FileChange> changes);
 
     void WhenReload(std::function<void()> fn);
 

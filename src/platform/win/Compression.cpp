@@ -31,8 +31,7 @@ bool TextCodec::Pack(std::string_view raw, std::string& packed) {
 
     packed.resize(raw.size());
     SIZE_T written = 0;
-    if (!Compress(static_cast<COMPRESSOR_HANDLE>(compressor_),
-                  raw.data(), raw.size(),
+    if (!Compress(static_cast<COMPRESSOR_HANDLE>(compressor_), raw.data(), raw.size(),
                   packed.data(), packed.size(), &written) ||
         written == 0 || written >= raw.size()) {
         std::string().swap(packed);
@@ -43,8 +42,7 @@ bool TextCodec::Pack(std::string_view raw, std::string& packed) {
     return true;
 }
 
-bool TextCodec::Unpack(std::string_view packed, size_t rawSize,
-                       std::string& raw) {
+bool TextCodec::Unpack(std::string_view packed, size_t rawSize, std::string& raw) {
     raw.clear();
     if (!decompressor_) {
         DECOMPRESSOR_HANDLE handle = nullptr;
@@ -54,9 +52,8 @@ bool TextCodec::Unpack(std::string_view packed, size_t rawSize,
 
     raw.resize(rawSize);
     SIZE_T written = 0;
-    if (!Decompress(static_cast<DECOMPRESSOR_HANDLE>(decompressor_),
-                    packed.data(), packed.size(),
-                    raw.data(), raw.size(), &written) ||
+    if (!Decompress(static_cast<DECOMPRESSOR_HANDLE>(decompressor_), packed.data(),
+                    packed.size(), raw.data(), raw.size(), &written) ||
         written != rawSize) {
         raw.clear();
         return false;

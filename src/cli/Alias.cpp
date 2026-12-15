@@ -17,8 +17,8 @@ struct AliasSpec {
 
 constexpr AliasSpec kAliases[] = {
     {L"pl", L"pull-log"},
-    {L"lg", L"log"},
-    {L"br", L"branch"},
+    {L"lg", L"log"     },
+    {L"br", L"branch"  },
 };
 
 bool SetAlias(const std::wstring& name, const std::wstring& value) {
@@ -44,8 +44,7 @@ int RunInstallAlias() {
 
     WriteOut(L"Installed git aliases (--global):");
     for (const AliasSpec& a : kAliases) {
-        WriteOut(std::wstring(L"  git ") + a.name + L"  ->  gittools " +
-                 a.subcommand);
+        WriteOut(std::wstring(L"  git ") + a.name + L"  ->  gittools " + a.subcommand);
     }
     WriteOut(L"");
     WriteOut(L"Remove with:  gittools uninstall-alias");

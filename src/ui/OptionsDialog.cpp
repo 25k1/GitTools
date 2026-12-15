@@ -27,7 +27,7 @@ namespace git_tools {
 namespace {
 
 std::vector<AudioDevice> AudioDeviceChoices(size_t& selected) {
-    const std::wstring saved = ConfigGet(kAudioDeviceKey);
+    const std::wstring       saved   = ConfigGet(kAudioDeviceKey);
     std::vector<AudioDevice> devices = ListAudioDevices();
     devices.insert(devices.begin(), AudioDevice{L"", L"Default device"});
     auto match = std::ranges::find(devices, saved, &AudioDevice::id);
@@ -42,7 +42,7 @@ std::vector<AudioDevice> AudioDeviceChoices(size_t& selected) {
 }
 
 bool ShowOptionsDialog(wxWindow* owner) {
-    wxDialog dialog(owner, wxID_ANY, L"Options");
+    wxDialog  dialog(owner, wxID_ANY, L"Options");
     const int gap = dialog.FromDIP(8);
 
     auto* grid  = new wxFlexGridSizer(2, gap / 2, gap);
@@ -52,8 +52,8 @@ bool ShowOptionsDialog(wxWindow* owner) {
     const auto label = [&dialog](wxFlexGridSizer* into, const wchar_t* text) {
         into->Add(new wxStaticText(&dialog, wxID_ANY, text), 0, wxALIGN_CENTER_VERTICAL);
     };
-    const auto labeled = [&label](wxFlexGridSizer* into, const wchar_t* text,
-                                  auto make, bool expand) {
+    const auto labeled = [&label](wxFlexGridSizer* into, const wchar_t* text, auto make,
+                                  bool expand) {
         label(into, text);
         auto* control = make();
         into->Add(control, expand ? 1 : 0, expand ? wxEXPAND : 0);
@@ -66,7 +66,7 @@ bool ShowOptionsDialog(wxWindow* owner) {
         };
     };
 
-    auto* editor = labeled(grid, L"&Editor path:", [&dialog] {
+    auto* editor     = labeled(grid, L"&Editor path:", [&dialog] {
         return new wxTextCtrl(&dialog, wxID_ANY, ConfigGet(kEditorKey));
     }, true);
     auto* editorHelp = new wxStaticText(
@@ -79,31 +79,31 @@ bool ShowOptionsDialog(wxWindow* owner) {
     grid->Add(editorHelp, 0, wxEXPAND);
     auto* debounce = labeled(grid, L"De&bounce for commit details (ms, 0 = off):",
                              spin(DebounceMs(), kMaxDebounceMs), false);
-    auto* wrap = labeled(grid, L"Diff viewer line &wrap (characters, 0 = off):",
-                         spin(LineWrapWidth(), kMaxLineWrap), false);
+    auto* wrap     = labeled(grid, L"Diff viewer line &wrap (characters, 0 = off):",
+                             spin(LineWrapWidth(), kMaxLineWrap), false);
 
     const auto check = [&dialog](const wchar_t* text, bool value) {
         return CreateCheckBox(&dialog, text, value);
     };
-    auto* unloadFar = check(L"&Unload commits far from view to save memory "
-                            L"(reloaded from git when needed)",
-                            ConfigGetBool(kUnloadFarCommitsKey, false));
+    auto* unloadFar   = check(L"&Unload commits far from view to save memory "
+                              L"(reloaded from git when needed)",
+                              ConfigGetBool(kUnloadFarCommitsKey, false));
     auto* diffMarkers = check(L"Show + and - &indicators in the diff viewer (Ctrl+I)",
                               ConfigGetBool(kDiffMarkersKey, true));
     const bool diffViewerWas = DiffViewerInstalled();
-    auto* diffViewer = check(L"Open git diff output in &gittools "
-                             L"(sets pager.diff in the global git config)",
-                             diffViewerWas);
+    auto*      diffViewer    = check(L"Open git diff output in &gittools "
+                                     L"(sets pager.diff in the global git config)",
+                                     diffViewerWas);
 
-    bool columnsChanged = false;
-    auto* columns = new wxButton(&dialog, wxID_ANY, L"Configure &columns...");
+    bool  columnsChanged = false;
+    auto* columns        = new wxButton(&dialog, wxID_ANY, L"Configure &columns...");
     columns->Bind(wxEVT_BUTTON, [&dialog, &columnsChanged](wxCommandEvent&) {
         if (ShowColumnsDialog(&dialog)) columnsChanged = true;
     });
 
-    size_t selectedDevice = 0;
-    const std::vector<AudioDevice> devices = AudioDeviceChoices(selectedDevice);
-    auto* device = labeled(audio, L"Output &device:", [&] {
+    size_t                         selectedDevice = 0;
+    const std::vector<AudioDevice> devices        = AudioDeviceChoices(selectedDevice);
+    auto*                          device = labeled(audio, L"Output &device:", [&] {
         auto* choice = new wxChoice(&dialog, wxID_ANY);
         for (const AudioDevice& d : devices) choice->Append(d.name);
         choice->SetSelection(static_cast<int>(selectedDevice));
@@ -117,9 +117,8 @@ bool ShowOptionsDialog(wxWindow* owner) {
     volume->SetTickFreq(10);
     volume->SetPageSize(10);
     auto* volumeValue = new wxStaticText(
-        &dialog, wxID_ANY, std::to_wstring(volume->GetValue()),
-        wxDefaultPosition, wxSize(dialog.FromDIP(40), -1),
-        wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
+        &dialog, wxID_ANY, std::to_wstring(volume->GetValue()), wxDefaultPosition,
+        wxSize(dialog.FromDIP(40), -1), wxALIGN_RIGHT | wxST_NO_AUTORESIZE);
     volume->Bind(wxEVT_SLIDER, [volume, volumeValue](wxCommandEvent&) {
         volumeValue->SetLabel(std::to_wstring(volume->GetValue()));
     });
@@ -131,8 +130,8 @@ bool ShowOptionsDialog(wxWindow* owner) {
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(grid, 0, wxEXPAND | wxALL, gap);
-    for (wxWindow* option : std::initializer_list<wxWindow*>{
-             unloadFar, diffMarkers, diffViewer, columns}) {
+    for (wxWindow* option :
+         std::initializer_list<wxWindow*>{unloadFar, diffMarkers, diffViewer, columns}) {
         sizer->Add(option, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap);
     }
     sizer->Add(audio, 0, wxEXPAND | wxLEFT | wxRIGHT | wxBOTTOM, gap);
@@ -154,12 +153,12 @@ bool ShowOptionsDialog(wxWindow* owner) {
     ConfigSetInt(kLineWrapKey, wrap->GetValue());
     if (diffViewer->GetValue() != diffViewerWas &&
         !SetDiffViewer(diffViewer->GetValue())) {
-        ShowError(owner, L"Options", L"Failed to update pager.diff in the global git config.");
+        ShowError(owner, L"Options",
+                  L"Failed to update pager.diff in the global git config.");
     }
-    ConfigSet(kAudioDeviceKey,
-              choice >= 0 && static_cast<size_t>(choice) < devices.size()
-                  ? devices[static_cast<size_t>(choice)].id
-                  : std::wstring());
+    ConfigSet(kAudioDeviceKey, choice >= 0 && static_cast<size_t>(choice) < devices.size()
+                                   ? devices[static_cast<size_t>(choice)].id
+                                   : std::wstring());
     ResetEditorCache();
     CloseAudio();
     return true;

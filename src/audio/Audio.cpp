@@ -48,8 +48,7 @@ std::wstring DeviceId(const ma_context& context, const ma_device_id& id) {
     (void)context;
     return std::wstring(id.wasapi, wcsnlen(id.wasapi, std::size(id.wasapi)));
 #else
-    const char* name = context.backend == ma_backend_pulseaudio ? id.pulse
-                                                                : id.alsa;
+    const char* name = context.backend == ma_backend_pulseaudio ? id.pulse : id.alsa;
     return Utf8ToWide(std::string_view(name, strnlen(name, sizeof(id.alsa))));
 #endif
 }
@@ -74,17 +73,17 @@ std::vector<float> Decode(std::string_view flac, ma_uint32 channels,
     unsigned int sourceChannels = 0;
     unsigned int sourceRate     = 0;
     ma_uint64    sourceFrames   = 0;
-    float* source = flac.empty() || channels == 0
-                        ? nullptr
-                        : ma_dr_flac_open_memory_and_read_pcm_frames_f32(
-                              flac.data(), flac.size(), &sourceChannels,
-                              &sourceRate, &sourceFrames, nullptr);
+    float*       source         = flac.empty() || channels == 0
+                                      ? nullptr
+                                      : ma_dr_flac_open_memory_and_read_pcm_frames_f32(
+                              flac.data(), flac.size(), &sourceChannels, &sourceRate,
+                              &sourceFrames, nullptr);
     if (!source) return {};
 
     const auto convert = [&](float* out, ma_uint64 capacity) {
-        return ma_convert_frames(out, capacity, ma_format_f32, channels,
-                                 sampleRate, source, sourceFrames, ma_format_f32,
-                                 sourceChannels, sourceRate);
+        return ma_convert_frames(out, capacity, ma_format_f32, channels, sampleRate,
+                                 source, sourceFrames, ma_format_f32, sourceChannels,
+                                 sourceRate);
     };
     std::vector<float> samples(convert(nullptr, 0) * channels);
     samples.resize(convert(samples.data(), samples.size() / channels) * channels);
@@ -126,8 +125,8 @@ private:
     const std::vector<float>& Clip(Sound sound) {
         auto [clip, inserted] = clips_.try_emplace(sound);
         if (inserted) {
-            clip->second = Decode(SoundBytes(sound),
-                                  device_.playback.channels, device_.sampleRate);
+            clip->second = Decode(SoundBytes(sound), device_.playback.channels,
+                                  device_.sampleRate);
         }
         return clip->second;
     }
@@ -138,7 +137,7 @@ private:
         if (!InitContext(context_)) return false;
 
         ma_device_id id{};
-        bool found = false;
+        bool         found = false;
         if (!wanted.empty()) {
             ForEachPlaybackDevice(context_, [&](const ma_device_info& info) {
                 if (!found && DeviceId(context_, info.id) == wanted) {
@@ -148,7 +147,7 @@ private:
             });
         }
 
-        ma_device_config config = ma_device_config_init(ma_device_type_playback);
+        ma_device_config config   = ma_device_config_init(ma_device_type_playback);
         config.playback.pDeviceID = found ? &id : nullptr;
         config.playback.format    = ma_format_f32;
         config.performanceProfile = ma_performance_profile_low_latency;
@@ -169,29 +168,26 @@ private:
         return true;
     }
 
-    static void OnData(ma_device* device, void* output, const void*,
-                       ma_uint32 frames) {
-        auto* self = static_cast<Player*>(device->pUserData);
+    static void OnData(ma_device* device, void* output, const void*, ma_uint32 frames) {
+        auto*           self = static_cast<Player*>(device->pUserData);
         std::lock_guard lock(self->mu_);
         if (!self->current_) return;
         const std::vector<float>& clip = *self->current_;
-        const size_t count =
-            std::min(size_t{frames} * device->playback.channels,
-                     clip.size() - self->cursor_);
-        std::copy_n(clip.data() + self->cursor_, count,
-                    static_cast<float*>(output));
+        const size_t count = std::min(size_t{frames} * device->playback.channels,
+                                      clip.size() - self->cursor_);
+        std::copy_n(clip.data() + self->cursor_, count, static_cast<float*>(output));
         self->cursor_ += count;
         if (self->cursor_ >= clip.size()) self->current_ = nullptr;
     }
 
-    ma_context                                 context_{};
-    ma_device                                  device_{};
-    bool                                       open_    = false;
-    bool                                       failed_  = false;
-    std::map<Sound, std::vector<float>>        clips_;
-    std::mutex                                 mu_;
-    const std::vector<float>*                  current_ = nullptr;
-    size_t                                     cursor_  = 0;
+    ma_context                          context_{};
+    ma_device                           device_{};
+    bool                                open_   = false;
+    bool                                failed_ = false;
+    std::map<Sound, std::vector<float>> clips_;
+    std::mutex                          mu_;
+    const std::vector<float>*           current_ = nullptr;
+    size_t                              cursor_  = 0;
 };
 
 class AudioThread {
@@ -252,7 +248,7 @@ std::vector<AudioDevice> ListAudioDevices() {
 
 void PrepareSounds(std::initializer_list<Sound> sounds) {
     if (SoundVolumePercent() == 0) return;
-    std::wstring device = ConfigGet(kAudioDeviceKey);
+    std::wstring       device = ConfigGet(kAudioDeviceKey);
     std::vector<Sound> clips(sounds.begin(), sounds.end());
     Audio().Post([device = std::move(device), clips = std::move(clips)] {
         Audio().player().Prepare(device, clips);
@@ -263,7 +259,7 @@ void PlaySoundEffect(Sound sound) {
     const int volume = SoundVolumePercent();
     if (volume <= 0) return;
     Audio().Post([device = ConfigGet(kAudioDeviceKey), sound,
-                  gain = static_cast<float>(volume) / 100.0f] {
+                  gain   = static_cast<float>(volume) / 100.0f] {
         Audio().player().Play(device, sound, gain);
     });
 }
