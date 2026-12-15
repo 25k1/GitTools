@@ -12,6 +12,7 @@
 #include <richedit.h>
 #endif
 
+#include <algorithm>
 #include <cwchar>
 #include <memory>
 #include <utility>
@@ -145,7 +146,8 @@ std::pair<long, long> TextSelection(const wxTextCtrl* edit) {
     long from = 0;
     long to   = 0;
     edit->GetSelection(&from, &to);
-    return {from, to};
+    const long last = edit->GetLastPosition();
+    return {std::min(from, last), std::min(to, last)};
 }
 
 }
