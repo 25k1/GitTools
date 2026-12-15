@@ -14,6 +14,8 @@ class wxWindowDisabler;
 
 namespace git_tools {
 
+class BackgroundTask;
+
 struct MenuSection {
     const wchar_t* title;
     MenuEntries    entries;
@@ -31,6 +33,8 @@ public:
 protected:
     MenuEntry   OptionsEntry();
     MenuEntries FileMenu(MenuEntries entries);
+
+    void Track(BackgroundTask& task) { tasks_.push_back(&task); }
 
     void Finish(wxWindow* focus);
 
@@ -55,8 +59,11 @@ private:
     bool        RunCurrentEntry(int index);
     void        SyncMenus();
     void        EndModal();
+    bool        TaskRunning() const;
+    void        CancelTasks();
 
     std::vector<Command>              commands_;
+    std::vector<BackgroundTask*>      tasks_;
     const wchar_t*                    placementKey_;
     bool                              placed_    = false;
     wxGUIEventLoop*                   modalLoop_ = nullptr;

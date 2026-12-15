@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstddef>
 #include <initializer_list>
 #include <string>
 #include <string_view>
@@ -11,6 +12,8 @@ enum class Sound {
     LineInserted,
     LineDeleted,
 };
+
+inline constexpr size_t kSoundCount = 2;
 
 std::string_view SoundBytes(Sound sound);
 
@@ -26,5 +29,7 @@ void PrepareSounds(std::initializer_list<Sound> sounds);
 void PlaySoundEffect(Sound sound);
 
 void CloseAudio();
+
+void ShutdownAudio();
 
 }

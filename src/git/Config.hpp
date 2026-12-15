@@ -19,14 +19,17 @@ inline constexpr wchar_t kAudioDeviceKey[]      = L"audiodevice";
 inline constexpr wchar_t kDiffMarkersKey[]      = L"diffmarkers";
 inline constexpr wchar_t kDebounceKey[]         = L"debounce";
 inline constexpr wchar_t kLineWrapKey[]         = L"linewrap";
+inline constexpr wchar_t kStatsWaitKey[]        = L"statswait";
 inline constexpr wchar_t kLogWindowKey[]        = L"logwindow";
 inline constexpr wchar_t kBranchWindowKey[]     = L"branchwindow";
 inline constexpr wchar_t kDiffWindowKey[]       = L"diffwindow";
 inline constexpr wchar_t kDiffListWindowKey[]   = L"difflistwindow";
 
-inline constexpr int kDefaultDebounceMs = 250;
-inline constexpr int kMaxDebounceMs     = 10000;
-inline constexpr int kMaxLineWrap       = 10000;
+inline constexpr int kDefaultDebounceMs  = 250;
+inline constexpr int kMaxDebounceMs      = 10000;
+inline constexpr int kMaxLineWrap        = 10000;
+inline constexpr int kDefaultStatsWaitMs = 1000;
+inline constexpr int kMaxStatsWaitMs     = 10000;
 
 inline constexpr wchar_t kDiffViewCommand[] = L"diff-view";
 
@@ -67,6 +70,10 @@ inline int SoundVolumePercent() {
 
 inline int DebounceMs() {
     return ConfigGetClamped(kDebounceKey, kDefaultDebounceMs, kMaxDebounceMs);
+}
+
+inline int StatsWaitMs() {
+    return ConfigGetClamped(kStatsWaitKey, kDefaultStatsWaitMs, kMaxStatsWaitMs);
 }
 
 inline int LineWrapWidth() {

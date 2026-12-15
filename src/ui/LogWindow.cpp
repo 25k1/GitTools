@@ -2,9 +2,11 @@
 
 #include "git/Config.hpp"
 #include "git/Git.hpp"
+#include "util/RowCache.hpp"
 
 #include "ui/Announce.hpp"
 #include "ui/App.hpp"
+#include "ui/BackgroundTask.hpp"
 #include "ui/ChangeList.hpp"
 #include "ui/Columns.hpp"
 #include "ui/DateFilterDialog.hpp"
@@ -46,6 +48,9 @@ bool QueryMentions(const std::wstring& query, const std::wstring& name) {
     }
     return false;
 }
+
+constexpr size_t  kCachedRows       = 2048;
+constexpr wchar_t kLoadingSubject[] = L"loading...";
 
 bool LineCountsShown() {
     return std::ranges::any_of(VisibleColumns(kCommitColumns), [](size_t column) {
@@ -99,7 +104,6 @@ private:
     std::wstring              CommitCell(long row, long column) const;
     std::optional<CommitStat> LineCounts(long row, const Commit& c) const;
     std::wstring              KnownMessage(const Commit& c) const;
-    std::wstring              FullMessage(const Commit& c) const;
     const std::wstring*       LoadedMessage(const Commit& c) const;
 
     void RefreshBranchLabel();
@@ -114,12 +118,19 @@ private:
     void OnDetailLoaded(int token, const std::shared_ptr<CommitDetails>& details);
 
     void AttachLoader();
+    void OnPagesRestored();
     bool WantsCommitStats() const;
     void StartStats();
     void OnStatsLoaded();
     void AppendLoadedCommits();
     void RequestCommitsNear(long row);
-    bool ReloadCommitList();
+    struct Reloaded {
+        GitResult<CommitList>       log;
+        std::optional<std::wstring> branch;
+    };
+
+    void StartReload(DateRange dates, bool refreshBranch);
+    void FinishReload(Reloaded r, const DateRange& dates, const std::wstring& keepSha);
 
     void EditDateFilter();
     void ApplyDateFilter(DateRange dates);
@@ -145,7 +156,10 @@ private:
     bool                               loadPending_ = false;
     DateRange                          dates_;
     std::wstring                       branchLabel_;
+    mutable RowCache<Commit>           rows_{kCachedRows};
     CommitDetailsLoader                detailLoader_;
+    BackgroundTask                     reload_{this};
+    BackgroundTask                     copier_{this};
 };
 
 LogFrame::LogFrame(LogWindowParams params)
@@ -157,6 +171,8 @@ LogFrame::LogFrame(LogWindowParams params)
           }) {
     RefreshBranchLabel();
     UpdateTitle();
+    Track(reload_);
+    Track(copier_);
 
     wxPanel* panel = Panel();
     AddLabel(L"&Commits");
@@ -222,6 +238,7 @@ void LogFrame::OnOptionsChanged() {
     if (params_.loader) {
         params_.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
         if ((stats_ != nullptr) != WantsCommitStats()) StartStats();
+        if (stats_) stats_->SetWaitLimit(std::chrono::milliseconds(StatsWaitMs()));
     }
 }
 
@@ -240,11 +257,14 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
     if (row < 0 || static_cast<size_t>(row) >= CommitCount() || !params_.loader) {
         return {};
     }
-    Commit c = params_.loader->At(static_cast<size_t>(row));
+    const Commit& c = rows_.Get(static_cast<size_t>(row), [&] {
+        return params_.loader->At(static_cast<size_t>(row));
+    });
     switch (static_cast<CommitColumn>(column)) {
-        case kCommitSubject:    return std::move(c.subject);
-        case kCommitAuthor:     return std::move(c.author);
-        case kCommitDate:       return std::move(c.date);
+        case kCommitSubject:
+            return c.loading ? c.shortSha + L" " + kLoadingSubject : c.subject;
+        case kCommitAuthor:     return c.author;
+        case kCommitDate:       return c.date;
         case kCommitInsertions:
         case kCommitDeletions:  {
             const std::optional<CommitStat> stat = LineCounts(row, c);
@@ -261,7 +281,7 @@ std::optional<CommitStat> LogFrame::LineCounts(long row, const Commit& c) const 
     const bool selected = row == SelectedIndex();
     if (stats_) {
         if (std::optional<CommitStat> stat = stats_->At(static_cast<size_t>(row),
-                                                        selected)) {
+                                                        c.fullSha, selected)) {
             return stat;
         }
         if (statsBlankRow_ < 0 || row < statsBlankRow_) statsBlankRow_ = row;
@@ -278,12 +298,6 @@ const std::wstring* LogFrame::LoadedMessage(const Commit& c) const {
 std::wstring LogFrame::KnownMessage(const Commit& c) const {
     const std::wstring* loaded = LoadedMessage(c);
     return loaded ? *loaded : c.subject;
-}
-
-std::wstring LogFrame::FullMessage(const Commit& c) const {
-    if (const std::wstring* loaded = LoadedMessage(c)) return *loaded;
-    std::wstring message = LoadCommitMessage(c.fullSha, params_.repo.root);
-    return message.empty() ? c.subject : message;
 }
 
 void LogFrame::RefreshBranchLabel() {
@@ -355,10 +369,17 @@ void LogFrame::OnDetailLoaded(int token, const std::shared_ptr<CommitDetails>& d
 }
 
 void LogFrame::AttachLoader() {
+    rows_.Clear();
     shown_ = params_.loader->AcknowledgeCount();
     params_.loader->Notify([this] { CallAfter([this] { AppendLoadedCommits(); }); });
+    params_.loader->WhenRestored([this] { CallAfter([this] { OnPagesRestored(); }); });
     commits_->ResetRows(shown_);
     StartStats();
+}
+
+void LogFrame::OnPagesRestored() {
+    rows_.Clear();
+    commits_->Refresh();
 }
 
 bool LogFrame::WantsCommitStats() const {
@@ -369,8 +390,9 @@ void LogFrame::StartStats() {
     stats_.reset();
     statsBlankRow_ = -1;
     if (!WantsCommitStats()) return;
-    stats_ = std::make_unique<CommitStatsLoader>(WithDateRange(params_.logArgs, dates_),
-                                                 params_.repo.cwd);
+    stats_ = std::make_unique<CommitStatsLoader>(
+        WithDateRange(params_.logArgs, dates_), params_.repo.cwd,
+        std::chrono::milliseconds(StatsWaitMs()));
     if (const long row = SelectedIndex(); row >= 0) {
         stats_->Request(static_cast<size_t>(row) + 1 + kCommitPage);
     }
@@ -380,7 +402,7 @@ void LogFrame::StartStats() {
 void LogFrame::OnStatsLoaded() {
     if (!stats_) return;
     stats_->Acknowledge();
-    if (statsBlankRow_ < 0 || !stats_->At(static_cast<size_t>(statsBlankRow_), false)) {
+    if (statsBlankRow_ < 0 || !stats_->Has(static_cast<size_t>(statsBlankRow_))) {
         return;
     }
     statsBlankRow_ = -1;
@@ -404,32 +426,41 @@ void LogFrame::RequestCommitsNear(long row) {
     }
 }
 
-bool LogFrame::ReloadCommitList() {
-    UpdateTitle();
+void LogFrame::StartReload(DateRange dates, bool refreshBranch) {
+    const size_t first = static_cast<size_t>(SelectedIndex() + 1) + kCommitPage;
+    reload_.Run(
+        [args = WithDateRange(params_.logArgs, dates), logArgs = params_.logArgs,
+         cwd = params_.repo.cwd, first, refreshBranch](ProcessCanceller& cancel) {
+        Reloaded r{StartCommitLog(args, cwd, first, &cancel), std::nullopt};
+        if (refreshBranch && r.log) r.branch = QueryBranchLabel(logArgs, cwd);
+        return r;
+    },
+        [this, dates, keepSha = SelectedSha()](Reloaded r) {
+        FinishReload(std::move(r), dates, keepSha);
+    });
+}
 
-    const long         keepRow = SelectedIndex();
-    const std::wstring keepSha = SelectedSha();
-
-    GitResult<CommitList> log = StartCommitLog(
-        WithDateRange(params_.logArgs, dates_), params_.repo.cwd,
-        static_cast<size_t>(keepRow + 1) + kCommitPage);
-    if (!log) {
-        ReportError(this, L"Reload failed", log.error());
-        return false;
+void LogFrame::FinishReload(Reloaded r, const DateRange& dates,
+                            const std::wstring& keepSha) {
+    if (!r.log) {
+        ReportError(this, L"Reload failed", r.log.error());
+        return;
     }
-    params_.loader = std::move(log->loader);
+    const bool filterChanged = dates != dates_;
+    dates_                   = dates;
+    if (r.branch) branchLabel_ = std::move(*r.branch);
+    UpdateTitle();
+    params_.loader = std::move(r.log->loader);
     AttachLoader();
 
     if (shown_ == 0) {
         ClearDetailPanes();
-        return true;
+        if (filterChanged) Announce(commits_, L"No commits in the selected date range");
+        return;
     }
-
     const size_t found = params_.loader->IndexOf(keepSha);
-    const long   row   = (found < shown_) ? static_cast<long>(found) : 0;
-    commits_->SelectOnly(row);
+    commits_->SelectOnly(found < shown_ ? static_cast<long>(found) : 0);
     ReloadSelectedCommit();
-    return true;
 }
 
 void LogFrame::EditDateFilter() {
@@ -438,14 +469,7 @@ void LogFrame::EditDateFilter() {
 }
 
 void LogFrame::ApplyDateFilter(DateRange dates) {
-    if (dates == dates_) return;
-    std::swap(dates_, dates);
-    if (!ReloadCommitList()) {
-        dates_ = std::move(dates);
-        UpdateTitle();
-        return;
-    }
-    if (CommitCount() == 0) Announce(commits_, L"No commits in the selected date range");
+    if (dates != dates_) StartReload(std::move(dates), false);
 }
 
 std::optional<ChangesDiff> LogFrame::DiffOfChanges(
@@ -461,15 +485,18 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
             paths.push_back(fc.oldPath);
         }
     }
-    auto diff = LoadFilesDiff(c->fullSha, paths, params_.repo.root);
-    if (!diff) return ChangesDiff{{}, c->shortSha, std::move(diff.error().message)};
-    return ChangesDiff{std::move(*diff), c->shortSha, {}};
+    return ChangesDiff{c->shortSha,
+                       {},
+                       [sha = c->fullSha, paths = std::move(paths),
+                        root = params_.repo.root](ProcessCanceller& cancel) {
+        return LoadFilesDiff(sha, paths, root, &cancel);
+    }};
 }
 
 std::wstring LogFrame::CommitText(const Commit& c, CommitPart part) const {
     switch (part) {
         case CommitPart::Hash:    return c.fullSha;
-        case CommitPart::Message: return FullMessage(c);
+        case CommitPart::Message: return KnownMessage(c);
         case CommitPart::Author:
             return c.authorEmail.empty() ? c.author
                                          : c.author + L" <" + c.authorEmail + L">";
@@ -479,9 +506,17 @@ std::wstring LogFrame::CommitText(const Commit& c, CommitPart part) const {
 }
 
 void LogFrame::CopyCommitText(CommitPart part) {
-    if (const std::optional<Commit> c = SelectedCommit()) {
+    const std::optional<Commit> c = SelectedCommit();
+    if (!c) return;
+    if (part != CommitPart::Message || LoadedMessage(*c)) {
         SetClipboardText(CommitText(*c, part));
+        return;
     }
+    copier_.Run([sha = c->fullSha, root = params_.repo.root](ProcessCanceller&) {
+        return LoadCommitMessage(sha, root);
+    }, [subject = c->subject](const std::wstring& message) {
+        SetClipboardText(message.empty() ? subject : message);
+    });
 }
 
 MenuEntries LogFrame::CommitEntries() {
@@ -499,8 +534,7 @@ MenuEntries LogFrame::CommitEntries() {
 }
 
 void LogFrame::Reload() {
-    RefreshBranchLabel();
-    ReloadCommitList();
+    StartReload(dates_, true);
 }
 
 }

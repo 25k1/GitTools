@@ -578,6 +578,7 @@ add_executable(gittools
     src/cli/Log.cpp
     src/cli/PullLog.cpp
     src/ui/App.cpp
+    src/ui/BackgroundTask.cpp
     src/ui/BranchWindow.cpp
     src/ui/ChangeList.cpp
     src/ui/Columns.cpp

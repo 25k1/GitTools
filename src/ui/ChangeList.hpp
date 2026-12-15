@@ -1,6 +1,7 @@
 #pragma once
 
 #include "git/Types.hpp"
+#include "ui/DiffWindow.hpp"
 #include "ui/ListView.hpp"
 #include "ui/Widgets.hpp"
 
@@ -12,9 +13,9 @@
 namespace git_tools {
 
 struct ChangesDiff {
-    std::wstring text;
     std::wstring origin;
-    std::wstring error;
+    std::wstring text;
+    DiffLoad     load;
 };
 
 class ChangeList : public VirtualList {

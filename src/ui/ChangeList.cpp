@@ -96,18 +96,15 @@ std::vector<size_t> ChangeList::SelectedChangeRows() const {
 void ChangeList::OpenDiff() {
     const std::vector<size_t> rows = SelectedChangeRows();
     if (rows.empty() || !source_) return;
-    const std::optional<ChangesDiff> diff = source_(rows);
+    std::optional<ChangesDiff> diff = source_(rows);
     if (!diff) return;
-    if (!diff->error.empty()) {
-        ShowError(wxGetTopLevelParent(this), L"Diff", diff->error);
-        return;
-    }
 
     DiffWindowParams p;
     p.title = L"Diff: " + (rows.size() == 1 ? changes_[rows.front()].path
                                             : std::to_wstring(rows.size()) + L" files");
     if (!diff->origin.empty()) p.title += L" - " + diff->origin;
-    p.diffText = diff->text;
+    p.diffText = std::move(diff->text);
+    p.load     = std::move(diff->load);
     p.workTree = workTree_;
     ShowDiffWindow(wxGetTopLevelParent(this), p);
 }

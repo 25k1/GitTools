@@ -27,14 +27,17 @@
 #include "util/Encoding.hpp"
 
 #include <algorithm>
+#include <array>
+#include <atomic>
 #include <condition_variable>
+#include <cstdint>
 #include <cstring>
 #include <cwchar>
 #include <deque>
 #include <functional>
 #include <iterator>
-#include <map>
 #include <mutex>
+#include <optional>
 #include <string_view>
 #include <thread>
 #include <utility>
@@ -99,42 +102,55 @@ public:
     }
 
     void Play(const std::wstring& device, Sound sound, float volume) {
+        if (open_ && lost_.load()) Close();
         if (!Open(device)) return;
-        const std::vector<float>& clip = Clip(sound);
-        if (clip.empty()) return;
-
+        if (Clip(sound).empty()) return;
         ma_device_set_master_volume(&device_, volume);
-        std::lock_guard lock(mu_);
-        current_ = &clip;
-        cursor_  = 0;
+        state_.store(Pack(static_cast<size_t>(sound) + 1, 0));
+    }
+
+    std::vector<AudioDevice> Devices() {
+        if (!EnsureContext()) return {};
+        std::vector<AudioDevice> devices;
+        ForEachPlaybackDevice(context_, [&](const ma_device_info& info) {
+            devices.push_back({DeviceId(context_, info.id), Utf8ToWide(info.name)});
+        });
+        return devices;
     }
 
     void Close() {
-        if (open_) {
-            ma_device_uninit(&device_);
-            ma_context_uninit(&context_);
-        }
-        open_    = false;
-        failed_  = false;
-        current_ = nullptr;
-        cursor_  = 0;
-        clips_.clear();
+        if (open_) ma_device_uninit(&device_);
+        if (contextReady_) ma_context_uninit(&context_);
+        open_         = false;
+        failed_       = false;
+        contextReady_ = false;
+        state_.store(0);
+        for (std::vector<float>& clip : clips_) clip.clear();
     }
 
 private:
+    static uint64_t Pack(size_t clip, size_t cursor) {
+        return (static_cast<uint64_t>(clip) << 32) | static_cast<uint32_t>(cursor);
+    }
+
     const std::vector<float>& Clip(Sound sound) {
-        auto [clip, inserted] = clips_.try_emplace(sound);
-        if (inserted) {
-            clip->second = Decode(SoundBytes(sound), device_.playback.channels,
-                                  device_.sampleRate);
+        std::vector<float>& clip = clips_[static_cast<size_t>(sound)];
+        if (clip.empty()) {
+            clip = Decode(SoundBytes(sound), device_.playback.channels,
+                          device_.sampleRate);
         }
-        return clip->second;
+        return clip;
+    }
+
+    bool EnsureContext() {
+        if (!contextReady_) contextReady_ = InitContext(context_);
+        return contextReady_;
     }
 
     bool Open(const std::wstring& wanted) {
         if (open_ || failed_) return open_;
         failed_ = true;
-        if (!InitContext(context_)) return false;
+        if (!EnsureContext()) return false;
 
         ma_device_id id{};
         bool         found = false;
@@ -147,62 +163,101 @@ private:
             });
         }
 
-        ma_device_config config   = ma_device_config_init(ma_device_type_playback);
-        config.playback.pDeviceID = found ? &id : nullptr;
-        config.playback.format    = ma_format_f32;
-        config.performanceProfile = ma_performance_profile_low_latency;
-        config.dataCallback       = &Player::OnData;
-        config.pUserData          = this;
+        ma_device_config config     = ma_device_config_init(ma_device_type_playback);
+        config.playback.pDeviceID   = found ? &id : nullptr;
+        config.playback.format      = ma_format_f32;
+        config.performanceProfile   = ma_performance_profile_low_latency;
+        config.dataCallback         = &Player::OnData;
+        config.notificationCallback = &Player::OnNotification;
+        config.pUserData            = this;
 
-        if (ma_device_init(&context_, &config, &device_) != MA_SUCCESS) {
-            ma_context_uninit(&context_);
-            return false;
-        }
+        if (ma_device_init(&context_, &config, &device_) != MA_SUCCESS) return false;
         if (ma_device_start(&device_) != MA_SUCCESS) {
             ma_device_uninit(&device_);
-            ma_context_uninit(&context_);
             return false;
         }
+        lost_.store(false);
         open_   = true;
         failed_ = false;
         return true;
     }
 
-    static void OnData(ma_device* device, void* output, const void*, ma_uint32 frames) {
-        auto*           self = static_cast<Player*>(device->pUserData);
-        std::lock_guard lock(self->mu_);
-        if (!self->current_) return;
-        const std::vector<float>& clip = *self->current_;
-        const size_t count = std::min(size_t{frames} * device->playback.channels,
-                                      clip.size() - self->cursor_);
-        std::copy_n(clip.data() + self->cursor_, count, static_cast<float*>(output));
-        self->cursor_ += count;
-        if (self->cursor_ >= clip.size()) self->current_ = nullptr;
+    static void OnNotification(const ma_device_notification* notification) {
+        if (notification->type == ma_device_notification_type_stopped) {
+            static_cast<Player*>(notification->pDevice->pUserData)->lost_.store(true);
+        }
     }
 
-    ma_context                          context_{};
-    ma_device                           device_{};
-    bool                                open_   = false;
-    bool                                failed_ = false;
-    std::map<Sound, std::vector<float>> clips_;
-    std::mutex                          mu_;
-    const std::vector<float>*           current_ = nullptr;
-    size_t                              cursor_  = 0;
+    static void OnData(ma_device* device, void* output, const void*, ma_uint32 frames) {
+        auto*          self  = static_cast<Player*>(device->pUserData);
+        const uint64_t state = self->state_.load();
+        const size_t   clip  = static_cast<size_t>(state >> 32);
+        if (clip == 0 || clip > kSoundCount) return;
+        const std::vector<float>& samples = self->clips_[clip - 1];
+        const size_t              cursor  = static_cast<uint32_t>(state);
+        if (cursor >= samples.size()) return;
+        const size_t count = std::min(size_t{frames} * device->playback.channels,
+                                      samples.size() - cursor);
+        std::copy_n(samples.data() + cursor, count, static_cast<float*>(output));
+        const size_t next = cursor + count;
+        uint64_t     seen = state;
+        self->state_.compare_exchange_strong(
+            seen, next >= samples.size() ? 0 : Pack(clip, next));
+    }
+
+    ma_context                                  context_{};
+    ma_device                                   device_{};
+    bool                                        contextReady_ = false;
+    bool                                        open_         = false;
+    bool                                        failed_       = false;
+    std::array<std::vector<float>, kSoundCount> clips_;
+    std::atomic<uint64_t>                       state_{0};
+    std::atomic<bool>                           lost_{false};
 };
 
 class AudioThread {
 public:
     template <typename F>
-    void Post(F&& task) {
+    bool Post(F&& task) {
         {
             std::lock_guard lock(mu_);
+            if (stopped_) return false;
             tasks_.emplace_back(std::forward<F>(task));
-            if (!started_) {
-                started_ = true;
-                std::thread(&AudioThread::Run, this).detach();
-            }
+            if (!thread_.joinable()) thread_ = std::thread(&AudioThread::Run, this);
         }
         cv_.notify_one();
+        return true;
+    }
+
+    template <typename F>
+    auto Call(F&& task) {
+        using Result = decltype(task());
+        std::mutex              mu;
+        std::condition_variable done;
+        std::optional<Result>   result;
+        const bool              posted = Post([&] {
+            Result          value = task();
+            std::lock_guard lock(mu);
+            result.emplace(std::move(value));
+            done.notify_one();
+        });
+        if (!posted) return Result{};
+        std::unique_lock lock(mu);
+        done.wait(lock, [&] { return result.has_value(); });
+        return std::move(*result);
+    }
+
+    void Shutdown() {
+        {
+            std::lock_guard lock(mu_);
+            if (!thread_.joinable()) return;
+            tasks_.emplace_back([this] { player_.Close(); });
+            stopped_ = true;
+        }
+        cv_.notify_one();
+        thread_.join();
+        std::lock_guard lock(mu_);
+        stopped_ = false;
     }
 
     Player& player() { return player_; }
@@ -213,7 +268,8 @@ private:
             std::function<void()> task;
             {
                 std::unique_lock lock(mu_);
-                cv_.wait(lock, [this] { return !tasks_.empty(); });
+                cv_.wait(lock, [this] { return stopped_ || !tasks_.empty(); });
+                if (tasks_.empty()) return;
                 task = std::move(tasks_.front());
                 tasks_.pop_front();
             }
@@ -224,7 +280,8 @@ private:
     std::mutex                        mu_;
     std::condition_variable           cv_;
     std::deque<std::function<void()>> tasks_;
-    bool                              started_ = false;
+    bool                              stopped_ = false;
+    std::thread                       thread_;
     Player                            player_;
 };
 
@@ -232,18 +289,10 @@ AudioThread& Audio() {
     static AudioThread* audio = new AudioThread;
     return *audio;
 }
-
 }
 
 std::vector<AudioDevice> ListAudioDevices() {
-    ma_context context;
-    if (!InitContext(context)) return {};
-    std::vector<AudioDevice> devices;
-    ForEachPlaybackDevice(context, [&](const ma_device_info& info) {
-        devices.push_back({DeviceId(context, info.id), Utf8ToWide(info.name)});
-    });
-    ma_context_uninit(&context);
-    return devices;
+    return Audio().Call([] { return Audio().player().Devices(); });
 }
 
 void PrepareSounds(std::initializer_list<Sound> sounds) {
@@ -266,6 +315,10 @@ void PlaySoundEffect(Sound sound) {
 
 void CloseAudio() {
     Audio().Post([] { Audio().player().Close(); });
+}
+
+void ShutdownAudio() {
+    Audio().Shutdown();
 }
 
 }

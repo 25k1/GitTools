@@ -4,6 +4,7 @@
 #include "util/Placement.hpp"
 
 #include "ui/App.hpp"
+#include "ui/BackgroundTask.hpp"
 #include "ui/ListView.hpp"
 #include "ui/OptionsDialog.hpp"
 
@@ -169,8 +170,21 @@ MenuEntries MenuFrame::WindowEntries() {
 }
 
 MenuEntries MenuFrame::FileMenu(MenuEntries entries) {
+    if (!tasks_.empty()) {
+        const MenuEntry cancel{L"Cancel o&peration", [this] { CancelTasks(); },
+                               TaskRunning()};
+        entries = AppendGroup(std::move(entries), {cancel});
+    }
     const MenuEntry close{L"&Close\tEsc", [this] { Close(); }};
     return AppendGroup(AppendGroup(std::move(entries), WindowEntries()), {close});
+}
+
+bool MenuFrame::TaskRunning() const {
+    return std::ranges::any_of(tasks_, &BackgroundTask::Running);
+}
+
+void MenuFrame::CancelTasks() {
+    for (BackgroundTask* task : tasks_) task->Cancel();
 }
 
 void MenuFrame::BuildMenus() {

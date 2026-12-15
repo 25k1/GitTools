@@ -12,7 +12,7 @@ namespace git_tools {
 
 namespace {
 
-constexpr size_t   kRowPage         = 4096;
+constexpr size_t   kRowPage         = CommitStore::kPageRows;
 constexpr size_t   kMaxDateLen      = 255;
 constexpr size_t   kMaxSubjectLen   = size_t{512} * 1024;
 constexpr uint32_t kTextDate        = 0xFFFFFFFF;
@@ -142,7 +142,13 @@ bool CommitStore::Append(std::string_view record) {
     if (p.hashLen != hashLen_) return false;
 
     if (pages_.empty() || PageCount(pages_.back()) == kRowPage) {
-        if (!pages_.empty()) Seal(pages_.size() - 1);
+        if (!pages_.empty()) {
+            if (deferSeal_) {
+                unsealed_.push_back(pages_.size() - 1);
+            } else {
+                Seal(pages_.size() - 1);
+            }
+        }
         Page& fresh = pages_.emplace_back();
         fresh.rows.reserve(kRowPage);
         fresh.hashes.reserve(kRowPage * hashLen_);
@@ -163,6 +169,7 @@ Commit CommitStore::At(size_t i) const {
     c.fullSha = Hash(at);
     if (at.slot >= page.rows.size()) {
         c.shortSha = c.fullSha.substr(0, 7);
+        c.loading  = page.unloaded && !page.restoreFailed;
         return c;
     }
 
@@ -273,10 +280,25 @@ void CommitStore::AddRow(Page& page, const Parsed& p) {
     page.rows.push_back(r);
 }
 
+std::optional<CommitStore::SealJob> CommitStore::NextSeal() const {
+    if (unsealed_.empty()) return std::nullopt;
+    const size_t index = unsealed_.front();
+    return SealJob{index, pages_[index].text};
+}
+
+void CommitStore::FinishSeal(size_t page, std::optional<std::string> packed) {
+    std::erase(unsealed_, page);
+    Install(page, std::move(packed));
+}
+
 void CommitStore::Seal(size_t index) {
+    Install(index, codec_.Pack(pages_[index].text));
+}
+
+void CommitStore::Install(size_t index, std::optional<std::string> packed) {
     Page& page  = pages_[index];
     page.sealed = true;
-    if (std::optional<std::string> packed = codec_.Pack(page.text)) {
+    if (packed) {
         page.packed  = std::move(*packed);
         page.rawSize = static_cast<uint32_t>(page.text.size());
         std::string().swap(page.text);

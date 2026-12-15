@@ -4,6 +4,7 @@
 #include "git/Git.hpp"
 
 #include "ui/App.hpp"
+#include "ui/BackgroundTask.hpp"
 #include "ui/Columns.hpp"
 #include "ui/ListView.hpp"
 #include "ui/ToolFrame.hpp"
@@ -35,10 +36,12 @@ private:
     void          CopyName();
     void          ShowBranches();
     void          Reload();
+    void          ShowLoaded(GitResult<std::vector<Branch>> branches);
     void          OnCheckout();
 
     BranchWindowParams params_;
     VirtualList*       list_ = nullptr;
+    BackgroundTask     task_{this};
 };
 
 BranchFrame::BranchFrame(BranchWindowParams params)
@@ -56,6 +59,7 @@ BranchFrame::BranchFrame(BranchWindowParams params)
     list_->WhenContextMenu([this](const wxPoint& at) {
         ShowPopupMenu(list_, at, AppendGroup(CheckoutEntries(), CopyEntries()));
     });
+    Track(task_);
     Finish(list_);
 }
 
@@ -117,7 +121,13 @@ void BranchFrame::ShowBranches() {
 }
 
 void BranchFrame::Reload() {
-    GitResult<std::vector<Branch>> branches = LoadBranchList(params_.cwd);
+    task_.Run([cwd = params_.cwd](ProcessCanceller&) { return LoadBranchList(cwd); },
+              [this](GitResult<std::vector<Branch>> branches) {
+        ShowLoaded(std::move(branches));
+    });
+}
+
+void BranchFrame::ShowLoaded(GitResult<std::vector<Branch>> branches) {
     if (!branches) return;
     params_.branches = std::move(*branches);
     ShowBranches();
@@ -132,11 +142,17 @@ void BranchFrame::OnCheckout() {
         b->isRemote && slash != std::wstring::npos) {
         target.erase(0, slash + 1);
     }
-    if (const GitResult<> checkout = CheckoutBranch(target, params_.cwd); !checkout) {
-        ReportError(this, L"Checkout failed", checkout.error());
-        return;
-    }
-    Reload();
+    struct Checkout {
+        GitResult<>                    result;
+        GitResult<std::vector<Branch>> branches;
+    };
+    task_.Run([target, cwd = params_.cwd](ProcessCanceller&) {
+        GitResult<> result = CheckoutBranch(target, cwd);
+        return Checkout{result, LoadBranchList(cwd)};
+    }, [this](Checkout done) {
+        if (!done.result) ReportError(this, L"Checkout failed", done.result.error());
+        ShowLoaded(std::move(done.branches));
+    });
 }
 
 }

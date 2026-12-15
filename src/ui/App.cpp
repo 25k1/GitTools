@@ -1,5 +1,6 @@
 #include "ui/App.hpp"
 
+#include "audio/Audio.hpp"
 #include "ui/Shell.hpp"
 
 #ifdef _WIN32
@@ -84,11 +85,13 @@ public:
 
 int RunGui(std::function<int()> start) {
     wxDISABLE_DEBUG_SUPPORT();
-    StartFunction() = std::move(start);
-    wchar_t  name[] = L"gittools";
-    wchar_t* argv[] = {name, nullptr};
-    int      argc   = 1;
-    return wxEntry(argc, argv);
+    StartFunction()  = std::move(start);
+    wchar_t   name[] = L"gittools";
+    wchar_t*  argv[] = {name, nullptr};
+    int       argc   = 1;
+    const int code   = wxEntry(argc, argv);
+    ShutdownAudio();
+    return code;
 }
 
 void ShowOnActiveDisplay(wxTopLevelWindow* window) {

@@ -75,10 +75,26 @@ namespace {
 constexpr wchar_t                   kDiffMerges[]  = L"--diff-merges=first-parent";
 constexpr wchar_t                   kLogDate[]     = L"--date=format:%Y-%m-%d %H:%M:%S";
 constexpr size_t                    kResidentPages = 8;
-constexpr wchar_t                   kStatFormat[]  = L"--format=%x01";
+constexpr wchar_t                   kStatFormat[]  = L"--format=%x01%H";
 constexpr char                      kStatMarker    = '\x01';
 constexpr size_t                    kStatWaitRows  = 100;
-constexpr std::chrono::milliseconds kStatWaitTimeout{1000};
+constexpr size_t                    kHashKeyDigits = 16;
+constexpr std::chrono::milliseconds kCancelPoll{50};
+
+template <typename C>
+std::optional<uint64_t> HashKey(std::basic_string_view<C> hex) {
+    if (hex.size() < kHashKeyDigits) return std::nullopt;
+    uint64_t key = 0;
+    for (const C c : hex.substr(0, kHashKeyDigits)) {
+        int digit = -1;
+        if (c >= '0' && c <= '9') digit = c - '0';
+        if (c >= 'a' && c <= 'f') digit = c - 'a' + 10;
+        if (c >= 'A' && c <= 'F') digit = c - 'A' + 10;
+        if (digit < 0) return std::nullopt;
+        key = (key << 4) | static_cast<uint64_t>(digit);
+    }
+    return key;
+}
 
 constexpr std::wstring_view kFormatFlags[]  = {L"--oneline", L"--pretty"};
 constexpr std::wstring_view kFormatPrefix[] = {L"--pretty=", L"--format="};
@@ -178,10 +194,10 @@ void RecordStream::WaitFor(size_t count) {
     worker_.wake.wait(lock, [&] { return Reached(count); });
 }
 
-void RecordStream::WaitFor(size_t count, std::chrono::milliseconds timeout) {
+bool RecordStream::WaitFor(size_t count, std::chrono::milliseconds timeout) {
     Request(count);
     std::unique_lock lock(worker_.mutex);
-    worker_.wake.wait_for(lock, timeout, [&] { return Reached(count); });
+    return worker_.wake.wait_for(lock, timeout, [&] { return Reached(count); });
 }
 
 size_t RecordStream::Acknowledge() {
@@ -204,28 +220,33 @@ void RecordStream::Run(const std::vector<std::wstring>& args, const std::wstring
         Post();
     }
     worker_.wake.notify_all();
+    if (sink_.background) sink_.background();
     std::string().swap(pending_);
 }
 
 void RecordStream::Consume(std::string_view bytes) {
     pending_.append(bytes);
     const std::string_view buffered = pending_;
+    {
+        std::lock_guard lock(worker_.mutex);
+        if (worker_.stopping) return;
+        const size_t before = sink_.count();
+        size_t       start  = 0;
+        for (size_t end = buffered.find(sink_.delimiter); end != buffered.npos;
+             end        = buffered.find(sink_.delimiter, start)) {
+            sink_.append(buffered.substr(start, end - start));
+            start = end + 1;
+        }
+        pending_.erase(0, start);
+
+        if (sink_.count() != before) {
+            worker_.wake.notify_all();
+            Post();
+        }
+    }
+    if (sink_.background) sink_.background();
 
     std::unique_lock lock(worker_.mutex);
-    if (worker_.stopping) return;
-    const size_t before = sink_.count();
-    size_t       start  = 0;
-    for (size_t end = buffered.find(sink_.delimiter); end != buffered.npos;
-         end        = buffered.find(sink_.delimiter, start)) {
-        sink_.append(buffered.substr(start, end - start));
-        start = end + 1;
-    }
-    pending_.erase(0, start);
-
-    if (sink_.count() != before) {
-        worker_.wake.notify_all();
-        Post();
-    }
     worker_.wake.wait(lock,
                       [this] { return worker_.stopping || sink_.count() < wanted_; });
 }
@@ -242,9 +263,11 @@ CommitLoader::CommitLoader(const std::vector<std::wstring>& logArgs,
                    return store_.size();
                }, .finish = [this](const ProcessResult& r) {
                    error_ = GitFailure(L"git log", r);
-               }}) {
+               }, .background = [this] { SealPages(); }}) {
+    store_.DeferSealing();
     stream_.Start(
         Concat({L"log", L"-z", LogFormat(), kLogDate}, StripFormatArgs(logArgs)), cwd);
+    restorer_.Start([this] { RestoreLoop(); });
 }
 
 std::wstring CommitLoader::ErrorMessage() {
@@ -252,8 +275,9 @@ std::wstring CommitLoader::ErrorMessage() {
 }
 
 Commit CommitLoader::At(size_t i) {
-    Restore(i);
-    return stream_.Locked([&] { return store_.At(i); });
+    Commit c = stream_.Locked([&] { return store_.At(i); });
+    if (c.loading) QueueRestore(i);
+    return c;
 }
 
 std::wstring CommitLoader::Sha(size_t i) {
@@ -268,6 +292,47 @@ void CommitLoader::SetUnloadFar(bool on) {
     stream_.Locked([&] { store_.SetResidentLimit(on ? kResidentPages : 0); });
 }
 
+void CommitLoader::SealPages() {
+    while (const std::optional<CommitStore::SealJob> job = stream_.Locked(
+               [this] { return store_.NextSeal(); })) {
+        std::optional<std::string> packed = packer_.Pack(job->text);
+        stream_.Locked([&] { store_.FinishSeal(job->page, std::move(packed)); });
+    }
+}
+
+void CommitLoader::WhenRestored(std::function<void()> fn) {
+    std::lock_guard lock(restorer_.mutex);
+    restored_ = std::move(fn);
+}
+
+void CommitLoader::QueueRestore(size_t i) {
+    const size_t page = i / CommitStore::kPageRows;
+    {
+        std::lock_guard lock(restorer_.mutex);
+        if (std::ranges::find(restorePages_, page) != restorePages_.end()) return;
+        restorePages_.push_back(page);
+    }
+    restorer_.wake.notify_one();
+}
+
+void CommitLoader::RestoreLoop() {
+    for (;;) {
+        size_t page = 0;
+        {
+            std::unique_lock lock(restorer_.mutex);
+            restorer_.wake.wait(
+                lock, [this] { return restorer_.stopping || !restorePages_.empty(); });
+            if (restorer_.stopping) return;
+            page = restorePages_.back();
+        }
+        Restore(page * CommitStore::kPageRows);
+        std::lock_guard lock(restorer_.mutex);
+        if (restorer_.stopping) return;
+        std::erase(restorePages_, page);
+        if (restored_) restored_();
+    }
+}
+
 void CommitLoader::Restore(size_t i) {
     std::string revisions;
     const bool  needed = stream_.Locked([&] {
@@ -277,8 +342,9 @@ void CommitLoader::Restore(size_t i) {
     });
     if (!needed) return;
 
-    const ProcessResult    r = RunGit(restoreArgs_, cwd_, StdioMode::Capture, nullptr, {},
-                                      &revisions);
+    const ProcessResult r = RunGit(restoreArgs_, cwd_, StdioMode::Capture,
+                                   &restorer_.canceller, {}, &revisions);
+    if (restorer_.canceller.Cancelled()) return;
     const std::string_view output = r.ok() ? std::string_view(r.stdoutText)
                                            : std::string_view();
     stream_.Locked([&] {
@@ -287,11 +353,19 @@ void CommitLoader::Restore(size_t i) {
 }
 
 GitResult<CommitList> StartCommitLog(const std::vector<std::wstring>& logArgs,
-                                     const std::wstring& cwd, size_t first) {
+                                     const std::wstring& cwd, size_t first,
+                                     ProcessCanceller* cancel) {
     CommitList list;
     list.loader = std::make_unique<CommitLoader>(logArgs, cwd);
     list.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
-    list.loader->WaitFor(first);
+    if (cancel) {
+        while (!list.loader->WaitFor(first, kCancelPoll)) {
+            if (cancel->Cancelled()) break;
+        }
+        if (cancel->Cancelled()) return std::unexpected(GitError{L"Cancelled"});
+    } else {
+        list.loader->WaitFor(first);
+    }
     list.count = list.loader->AcknowledgeCount();
     if (std::wstring error = list.loader->ErrorMessage(); !error.empty()) {
         return std::unexpected(GitError{std::move(error)});
@@ -300,35 +374,44 @@ GitResult<CommitList> StartCommitLog(const std::vector<std::wstring>& logArgs,
 }
 
 CommitStatsLoader::CommitStatsLoader(const std::vector<std::wstring>& logArgs,
-                                     const std::wstring&              cwd)
-    : stream_({.delimiter = '\n', .append = [this](std::string_view line) {
-                   ParseLine(line);
-               }, .count = [this] {
-                   return counted_;
-               }, .finish = [this](const ProcessResult&) { counted_ = stats_.size(); }}) {
+                                     const std::wstring&              cwd,
+                                     std::chrono::milliseconds        waitLimit)
+    : waitLimit_(waitLimit),
+      stream_({.delimiter  = '\n',
+               .append     = [this](std::string_view line) { ParseLine(line); },
+               .count      = [this] { return counted_; },
+               .finish     = [this](const ProcessResult&) { counted_ = stats_.size(); },
+               .background = {}}) {
     stream_.Start(
         Concat({L"log", kStatFormat, L"--shortstat", kDiffMerges, L"--full-diff"},
                StripFormatArgs(logArgs)),
         cwd);
 }
 
-std::optional<CommitStat> CommitStatsLoader::At(size_t i, bool wait) {
-    if (wait && stream_.Locked([&] { return i < counted_ + kStatWaitRows; })) {
-        stream_.WaitFor(i + 1, kStatWaitTimeout);
+bool CommitStatsLoader::Has(size_t i) {
+    return stream_.Locked([&] { return i < counted_; });
+}
+
+std::optional<CommitStat> CommitStatsLoader::At(size_t i, std::wstring_view sha,
+                                                bool wait) {
+    if (wait && waitLimit_.count() > 0 &&
+        stream_.Locked([&] { return i < counted_ + kStatWaitRows; })) {
+        stream_.WaitFor(i + 1, waitLimit_);
     }
+    const std::optional<uint64_t> key = HashKey(sha);
     return stream_.Locked([&]() -> std::optional<CommitStat> {
-        if (i >= counted_) return std::nullopt;
-        return stats_[i];
+        if (i >= counted_ || !key || stats_[i].key != *key) return std::nullopt;
+        return stats_[i].stat;
     });
 }
 
 void CommitStatsLoader::ParseLine(std::string_view line) {
-    if (line.size() == 1 && line[0] == kStatMarker) {
+    if (line.starts_with(kStatMarker)) {
         counted_ = stats_.size();
-        stats_.emplace_back();
+        stats_.push_back({HashKey(line.substr(1)).value_or(0), {}});
     } else if (line.starts_with(' ') && !stats_.empty()) {
-        stats_.back() = ParseShortStat(line);
-        counted_      = stats_.size();
+        stats_.back().stat = ParseShortStat(line);
+        counted_           = stats_.size();
     }
 }
 
@@ -353,12 +436,12 @@ std::vector<std::wstring> WithDateRange(std::vector<std::wstring> logArgs,
 
 GitResult<std::wstring> LoadFilesDiff(const std::wstring&              sha,
                                       const std::vector<std::wstring>& paths,
-                                      const std::wstring&              cwd) {
+                                      const std::wstring& cwd, ProcessCanceller* cancel) {
     if (paths.empty()) return std::wstring();
     const ProcessResult r = RunGit(Concat({L"--literal-pathspecs", L"show", L"--format=",
                                            L"--no-color", kDiffMerges, sha, L"--"},
                                           paths),
-                                   cwd);
+                                   cwd, StdioMode::Capture, cancel);
     return Checked(L"git show", r).transform([&] { return Utf8ToWide(r.stdoutText); });
 }
 

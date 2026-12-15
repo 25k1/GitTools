@@ -91,7 +91,7 @@ void VirtualList::ApplyColumnLayout() {
 
 void VirtualList::SetRowCount(size_t count) {
     size_t current = model_->GetCount();
-    if (count < current) {
+    if (count < current || current == 0) {
         ResetRows(count);
         return;
     }
