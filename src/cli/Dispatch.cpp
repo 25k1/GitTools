@@ -80,6 +80,8 @@ struct Command {
 constexpr Command kCommands[] = {
     {L"--version",       WithoutArgs<RunVersion>,             Console::Keep             },
     {L"-v",              WithoutArgs<RunVersion>,             Console::Keep             },
+    {L"--help",          WithoutArgs<RunUsage>,               Console::Free             },
+    {L"-h",              WithoutArgs<RunUsage>,               Console::Free             },
     {L"test-git",        WithoutArgs<RunTestGit>,             Console::Free             },
     {L"pull-log",        RunPullLog,                          Console::KeepUntilDetached},
     {L"log",             RunLog,                              Console::KeepUntilDetached},
@@ -109,7 +111,9 @@ int Dispatch(int argc, wchar_t** argv) {
     if (!keepConsole) ReleaseConsole();
     if (console == Console::Keep) UseUtf8Console();
 
-    return found ? command->run(argc, argv) : RunUsage();
+    if (found) return command->run(argc, argv);
+    const int usage = RunUsage();
+    return name.empty() ? usage : 2;
 }
 
 }

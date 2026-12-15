@@ -13,6 +13,16 @@ TEST_CASE("UTF-8 and wide text round trip") {
     CHECK(WideToUtf8(L"").empty());
 }
 
+TEST_CASE("Invalid UTF-8 becomes U+FFFD without losing following text") {
+    CHECK(Utf8ToWide("x\xE2"
+                     "a") == L"x\uFFFDa");
+    CHECK(Utf8ToWide("x\xE2\x82"
+                     "a") == L"x\uFFFDa");
+    CHECK(Utf8ToWide("end\xF0\x9F") == L"end\uFFFD");
+    CHECK(Utf8ToWide("\xFF"
+                     "b") == L"\uFFFDb");
+}
+
 TEST_CASE("ToLower folds ASCII") {
     CHECK(ToLower(L"MiXeD Case 123") == L"mixed case 123");
 }

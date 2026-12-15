@@ -45,6 +45,8 @@ wxMenu* BuildMenu(std::span<const MenuEntry> entries, int firstId);
 
 bool RunMenuEntry(std::span<const MenuEntry> entries, int index);
 
+int FindShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries);
+
 bool RunShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries);
 
 void ShowPopupMenu(wxWindow* owner, const wxPoint& at,

@@ -23,6 +23,20 @@ void WriteConsoleLine(DWORD stdHandle, const std::wstring& s) {
     }
 }
 
+std::wstring EnvironmentVariable(const wchar_t* name) {
+    std::wstring value;
+    for (DWORD size = 0;;) {
+        const DWORD needed = GetEnvironmentVariableW(name, value.data(), size);
+        if (needed == 0) return {};
+        if (needed < size) {
+            value.resize(needed);
+            return value;
+        }
+        size = needed;
+        value.resize(size);
+    }
+}
+
 }
 
 std::wstring ExecutablePath() {
@@ -39,12 +53,27 @@ std::wstring CurrentDirectory() {
     return out;
 }
 
+std::wstring FindOnPath(std::wstring_view name) {
+    const std::wstring path = EnvironmentVariable(L"PATH");
+    if (path.empty()) return {};
+    const std::wstring file(name);
+    std::wstring       found;
+    for (DWORD size = MAX_PATH;;) {
+        found.resize(size);
+        const DWORD n = SearchPathW(path.c_str(), file.c_str(), nullptr, size,
+                                    found.data(), nullptr);
+        if (n == 0) return {};
+        if (n < size) {
+            found.resize(n);
+            return found;
+        }
+        size = n;
+    }
+}
+
 void EnterGitPrefix() {
-    constexpr wchar_t kName[] = L"GIT_PREFIX";
-    const DWORD       len     = GetEnvironmentVariableW(kName, nullptr, 0);
-    if (len == 0) return;
-    std::wstring prefix(len, L'\0');
-    prefix.resize(GetEnvironmentVariableW(kName, prefix.data(), len));
+    constexpr wchar_t  kName[] = L"GIT_PREFIX";
+    const std::wstring prefix  = EnvironmentVariable(kName);
     if (!prefix.empty()) SetCurrentDirectoryW(prefix.c_str());
     SetEnvironmentVariableW(kName, nullptr);
 }

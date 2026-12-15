@@ -40,4 +40,10 @@ void Announce(wxWindow* window, const std::wstring& text) {
     }
 }
 
+void SetAccessibleDescription(wxWindow* window, const std::wstring& text) {
+    GtkWidget* widget     = window ? window->GetHandle() : nullptr;
+    AtkObject* accessible = widget ? gtk_widget_get_accessible(widget) : nullptr;
+    if (accessible) atk_object_set_description(accessible, WideToUtf8(text).c_str());
+}
+
 }

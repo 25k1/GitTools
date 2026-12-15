@@ -1,10 +1,12 @@
 #include "git/Config.hpp"
 
 #include "git/Git.hpp"
+#include "git/Parsers.hpp"
 #include "util/System.hpp"
 
 #include <algorithm>
 #include <map>
+#include <mutex>
 
 namespace git_tools {
 
@@ -14,32 +16,30 @@ constexpr std::wstring_view kSection = L"gittools.";
 
 constexpr wchar_t kDiffPagerKey[] = L"pager.diff";
 
-std::map<std::wstring, std::wstring>& Cache() {
-    static std::map<std::wstring, std::wstring> cache = [] {
-        std::map<std::wstring, std::wstring> entries;
-        ProcessResult                        r = RunGit(
-            {L"config", L"--global", L"--get-regexp", L"^gittools\\."});
-        if (!r.ok()) return entries;
-        ForEachLine(Utf8ToWide(r.stdoutText), [&](std::wstring_view raw) {
-            const std::wstring line = TrimRight(raw);
-            if (!line.starts_with(kSection)) return;
-            const size_t       space = line.find(L' ');
-            const std::wstring name  = line.substr(
-                kSection.size(),
-                space == line.npos ? line.npos : space - kSection.size());
-            entries[ToLower(name)] = space == line.npos ? std::wstring()
-                                                        : line.substr(space + 1);
-        });
-        return entries;
-    }();
+struct ConfigCache {
+    std::mutex                           mu;
+    std::map<std::wstring, std::wstring> entries;
+};
+
+std::map<std::wstring, std::wstring> LoadEntries() {
+    const ProcessResult r = RunGit(
+        {L"config", L"--global", L"-z", L"--get-regexp", L"^gittools\\."});
+    return r.ok() ? ParseConfigSection(r.stdoutText, kSection)
+                  : std::map<std::wstring, std::wstring>();
+}
+
+ConfigCache& Cache() {
+    static ConfigCache cache{{}, LoadEntries()};
     return cache;
 }
 
 }
 
 std::wstring ConfigGet(const std::wstring& key, const std::wstring& fallback) {
-    const auto it = Cache().find(ToLower(key));
-    return (it == Cache().end() || it->second.empty()) ? fallback : it->second;
+    ConfigCache&    cache = Cache();
+    std::lock_guard lock(cache.mu);
+    const auto      it = cache.entries.find(ToLower(key));
+    return (it == cache.entries.end() || it->second.empty()) ? fallback : it->second;
 }
 
 bool ConfigGetBool(const std::wstring& key, bool fallback) {
@@ -58,17 +58,20 @@ int ConfigGetInt(const std::wstring& key, int fallback) {
                : fallback;
 }
 
-void ConfigSet(const std::wstring& key, const std::wstring& value) {
-    Cache()[ToLower(key)] = value;
-    GlobalConfigSet(std::wstring(kSection) + key, value);
+bool ConfigSet(const std::wstring& key, const std::wstring& value) {
+    ConfigCache& cache = Cache();
+    if (!GlobalConfigSet(std::wstring(kSection) + key, value).ok()) return false;
+    std::lock_guard lock(cache.mu);
+    cache.entries[ToLower(key)] = value;
+    return true;
 }
 
-void ConfigSetBool(const std::wstring& key, bool value) {
-    ConfigSet(key, value ? L"true" : L"false");
+bool ConfigSetBool(const std::wstring& key, bool value) {
+    return ConfigSet(key, value ? L"true" : L"false");
 }
 
-void ConfigSetInt(const std::wstring& key, int value) {
-    ConfigSet(key, std::to_wstring(value));
+bool ConfigSetInt(const std::wstring& key, int value) {
+    return ConfigSet(key, std::to_wstring(value));
 }
 
 std::wstring GlobalConfigGet(const std::wstring& key) {
@@ -90,6 +93,21 @@ std::wstring SelfCommand(std::wstring_view subcommand) {
     return L"\"" + exe + L"\" " + std::wstring(subcommand);
 }
 
+bool IsSelfCommand(std::wstring_view command, std::wstring_view subcommand) {
+    if (!command.starts_with(L'"')) return false;
+    const size_t close = command.find(L'"', 1);
+    if (close == std::wstring_view::npos) return false;
+    const std::wstring_view rest = command.substr(close + 1);
+    if (!rest.starts_with(L' ') || rest.substr(1) != subcommand) return false;
+    const std::wstring_view path  = command.substr(1, close - 1);
+    const size_t            slash = path.find_last_of(L"/\\");
+    std::wstring name(slash == std::wstring_view::npos ? path : path.substr(slash + 1));
+    std::ranges::transform(name, name.begin(), [](wchar_t c) {
+        return c >= L'A' && c <= L'Z' ? static_cast<wchar_t>(c - L'A' + L'a') : c;
+    });
+    return name == L"gittools" || name == L"gittools.exe";
+}
+
 bool DiffViewerInstalled() {
     const std::wstring command = SelfCommand(kDiffViewCommand);
     return !command.empty() && GlobalConfigGet(kDiffPagerKey) == command;
@@ -101,7 +119,7 @@ bool SetDiffViewer(bool enabled) {
         return !command.empty() && GlobalConfigSet(kDiffPagerKey, command).ok();
     }
     const std::wstring current = GlobalConfigGet(kDiffPagerKey);
-    if (!current.ends_with(std::wstring(L" ") + kDiffViewCommand)) return true;
+    if (!IsSelfCommand(current, kDiffViewCommand)) return true;
     return GlobalConfigUnset(kDiffPagerKey);
 }
 

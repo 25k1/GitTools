@@ -21,42 +21,63 @@ constexpr AliasSpec kAliases[] = {
     {L"br", L"branch"  },
 };
 
-bool SetAlias(const std::wstring& name, const std::wstring& value) {
-    const ProcessResult r = GlobalConfigSet(L"alias." + name, value);
-    if (r.ok()) return true;
-    WriteErr(GitFailure(L"git config alias." + name, r));
-    return false;
+std::wstring AliasKey(const AliasSpec& a) {
+    return std::wstring(L"alias.") + a.name;
+}
+
+bool IsOurs(const std::wstring& value, const AliasSpec& a) {
+    return value.starts_with(L'!') &&
+           IsSelfCommand(std::wstring_view(value).substr(1), a.subcommand);
 }
 
 }
 
 int RunInstallAlias() {
-    bool ok = true;
+    bool ok        = true;
+    bool installed = false;
     for (const AliasSpec& a : kAliases) {
         const std::wstring command = SelfCommand(a.subcommand);
         if (command.empty()) {
             WriteErr(kNoExecutablePath);
             return 1;
         }
-        ok = SetAlias(a.name, L"!" + command) && ok;
-    }
-    if (!ok) return 1;
-
-    WriteOut(L"Installed git aliases (--global):");
-    for (const AliasSpec& a : kAliases) {
+        const std::wstring current = GlobalConfigGet(AliasKey(a));
+        if (!current.empty() && !IsOurs(current, a)) {
+            WriteErr(std::wstring(L"Skipped git ") + a.name + L": already set to " +
+                     current);
+            ok = false;
+            continue;
+        }
+        const ProcessResult r = GlobalConfigSet(AliasKey(a), L"!" + command);
+        if (!r.ok()) {
+            WriteErr(GitFailure(L"git config " + AliasKey(a), r));
+            ok = false;
+            continue;
+        }
+        if (!installed) WriteOut(L"Installed git aliases (--global):");
+        installed = true;
         WriteOut(std::wstring(L"  git ") + a.name + L"  ->  gittools " + a.subcommand);
     }
-    WriteOut(L"");
-    WriteOut(L"Remove with:  gittools uninstall-alias");
-    return 0;
+    if (installed) {
+        WriteOut(L"");
+        WriteOut(L"Remove with:  gittools uninstall-alias");
+    }
+    return ok ? 0 : 1;
 }
 
 int RunUninstallAlias() {
+    bool removed = false;
     for (const AliasSpec& a : kAliases) {
-        GlobalConfigUnset(std::wstring(L"alias.") + a.name);
+        if (!IsOurs(GlobalConfigGet(AliasKey(a)), a)) continue;
+        if (!GlobalConfigUnset(AliasKey(a))) {
+            WriteErr(L"Could not remove git " + std::wstring(a.name));
+            continue;
+        }
+        if (!removed) WriteOut(L"Removed git aliases:");
+        removed = true;
+        WriteOut(std::wstring(L"  ") + a.name);
     }
-    WriteOut(L"Removed git aliases (if present):");
-    for (const AliasSpec& a : kAliases) WriteOut(std::wstring(L"  ") + a.name);
+    if (!removed) WriteOut(L"No gittools aliases were installed.");
     return 0;
 }
 

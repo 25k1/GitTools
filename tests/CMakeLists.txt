@@ -1,8 +1,10 @@
 add_executable(gittools_tests
     Main.cpp
     CommitStoreTests.cpp
+    ConfigTests.cpp
     DiffTests.cpp
     EncodingTests.cpp
+    ParserTests.cpp
     ProcessTests.cpp
     TextTests.cpp
 )

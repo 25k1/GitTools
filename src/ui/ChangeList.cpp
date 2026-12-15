@@ -100,6 +100,10 @@ void ChangeList::OpenDiff() {
     if (rows.empty() || !source_) return;
     const std::optional<ChangesDiff> diff = source_(rows);
     if (!diff) return;
+    if (!diff->error.empty()) {
+        ShowError(wxGetTopLevelParent(this), L"Diff", diff->error);
+        return;
+    }
 
     DiffWindowParams p;
     p.title = L"Diff: " + (rows.size() == 1 ? changes_[rows.front()].path

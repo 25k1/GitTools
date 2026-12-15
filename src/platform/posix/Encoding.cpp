@@ -46,13 +46,9 @@ std::wstring Utf8ToWide(std::string_view utf8) {
             ++p;
             continue;
         }
-        if (end - p <= extra) {
-            out += static_cast<wchar_t>(kReplacement);
-            break;
-        }
         bool valid = true;
         for (int i = 1; i <= extra; ++i) {
-            if (!IsContinuation(p[i])) {
+            if (i >= end - p || !IsContinuation(p[i])) {
                 valid = false;
                 extra = i - 1;
                 break;

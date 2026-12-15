@@ -105,6 +105,7 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
       workTree_(params.workTree),
       files_(SplitFileDiffs(diff_)) {
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
+    find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
     markers_         = ConfigGetBool(kDiffMarkersKey, true);
     wrapWidth_       = static_cast<size_t>(LineWrapWidth());
     source_          = SplitLines(NormalizeLF(diff_));

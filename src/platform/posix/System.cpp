@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits.h>
+#include <sys/stat.h>
 
 namespace git_tools {
 
@@ -42,6 +43,26 @@ std::wstring CurrentDirectory() {
         buf.resize(buf.size() * 2);
     }
     return Utf8ToWide(buf.c_str());
+}
+
+std::wstring FindOnPath(std::wstring_view name) {
+    const std::string file = WideToUtf8(name);
+    if (file.find('/') != std::string::npos) return std::wstring(name);
+    const char* path = std::getenv("PATH");
+    if (path == nullptr) return {};
+    for (std::string_view rest = path; !rest.empty();) {
+        const size_t           colon = rest.find(':');
+        const std::string_view dir   = rest.substr(0, colon);
+        rest.remove_prefix(colon == rest.npos ? rest.size() : colon + 1);
+        if (dir.empty()) continue;
+        const std::string candidate = std::string(dir) + '/' + file;
+        struct stat       st {};
+        if (stat(candidate.c_str(), &st) == 0 && S_ISREG(st.st_mode) &&
+            access(candidate.c_str(), X_OK) == 0) {
+            return Utf8ToWide(candidate);
+        }
+    }
+    return {};
 }
 
 void EnterGitPrefix() {

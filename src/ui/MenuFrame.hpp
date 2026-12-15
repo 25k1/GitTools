@@ -31,12 +31,15 @@ protected:
     MenuEntries WithFileCommands(MenuEntries entries);
 
     void BuildMenus();
-    bool HandleShortcut(const wxKeyEvent& event) { return RunShortcut(event, entries_); }
+    bool HandleShortcut(const wxKeyEvent& event) {
+        return RunCurrentEntry(FindShortcut(event, entries_));
+    }
 
     virtual std::vector<MenuSection> Menus() = 0;
     virtual void                     OnOptionsChanged() {}
 
 private:
+    bool RunCurrentEntry(int index);
     void SyncMenus(bool opening);
     void EndModal();
 

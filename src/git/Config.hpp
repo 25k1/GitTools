@@ -11,6 +11,7 @@ namespace git_tools {
 inline constexpr wchar_t kEditorKey[]           = L"editor";
 inline constexpr wchar_t kSoundVolumeKey[]      = L"soundvolume";
 inline constexpr wchar_t kWrapAroundKey[]       = L"wraparound";
+inline constexpr wchar_t kMatchCaseKey[]        = L"matchcase";
 inline constexpr wchar_t kDebugOutputKey[]      = L"debug";
 inline constexpr wchar_t kUnloadFarCommitsKey[] = L"unloadfarcommits";
 inline constexpr wchar_t kAudioDeviceKey[]      = L"audiodevice";
@@ -30,11 +31,11 @@ bool ConfigGetBool(const std::wstring& key, bool fallback);
 
 int ConfigGetInt(const std::wstring& key, int fallback);
 
-void ConfigSet(const std::wstring& key, const std::wstring& value);
+bool ConfigSet(const std::wstring& key, const std::wstring& value);
 
-void ConfigSetBool(const std::wstring& key, bool value);
+bool ConfigSetBool(const std::wstring& key, bool value);
 
-void ConfigSetInt(const std::wstring& key, int value);
+bool ConfigSetInt(const std::wstring& key, int value);
 
 std::wstring GlobalConfigGet(const std::wstring& key);
 
@@ -43,6 +44,8 @@ ProcessResult GlobalConfigSet(const std::wstring& key, const std::wstring& value
 bool GlobalConfigUnset(const std::wstring& key);
 
 std::wstring SelfCommand(std::wstring_view subcommand);
+
+bool IsSelfCommand(std::wstring_view command, std::wstring_view subcommand);
 
 bool DiffViewerInstalled();
 

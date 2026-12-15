@@ -452,7 +452,9 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
             paths.push_back(fc.oldPath);
         }
     }
-    return ChangesDiff{LoadFilesDiff(c->fullSha, paths, params_.repo.root), c->shortSha};
+    auto diff = LoadFilesDiff(c->fullSha, paths, params_.repo.root);
+    if (!diff) return ChangesDiff{{}, c->shortSha, std::move(diff.error())};
+    return ChangesDiff{std::move(*diff), c->shortSha, {}};
 }
 
 void LogFrame::CopySelectedSha() {

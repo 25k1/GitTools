@@ -80,7 +80,7 @@ std::optional<ChangesDiff> DiffListFrame::DiffOf(const std::vector<size_t>& rows
     for (size_t row : rows) {
         text += diff.substr(files_[row].offset, files_[row].length);
     }
-    return ChangesDiff{std::move(text), params_.origin};
+    return ChangesDiff{std::move(text), params_.origin, {}};
 }
 
 }

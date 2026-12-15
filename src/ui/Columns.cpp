@@ -92,4 +92,21 @@ bool AnyColumnShown(const ColumnLayout& layout) {
     return std::ranges::any_of(layout, &ColumnState::shown);
 }
 
+std::vector<ColumnLayout> LoadColumnLayouts() {
+    std::vector<ColumnLayout> layouts;
+    for (const ColumnSet* set : ColumnSets()) layouts.push_back(LoadColumnLayout(*set));
+    return layouts;
+}
+
+bool SaveColumnLayouts(const std::vector<ColumnLayout>& layouts) {
+    const std::span<const ColumnSet* const> sets    = ColumnSets();
+    bool                                    changed = false;
+    for (size_t i = 0; i < sets.size() && i < layouts.size(); ++i) {
+        if (layouts[i] == LoadColumnLayout(*sets[i])) continue;
+        SaveColumnLayout(*sets[i], layouts[i]);
+        changed = true;
+    }
+    return changed;
+}
+
 }

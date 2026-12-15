@@ -29,7 +29,8 @@ int ExitCodeOf(int status) {
 }
 
 void KillProcess(ProcessId process) {
-    kill(static_cast<pid_t>(process), SIGKILL);
+    const pid_t pid = static_cast<pid_t>(process);
+    if (kill(-pid, SIGKILL) != 0) kill(pid, SIGKILL);
 }
 
 ProcessResult RunProcess(const std::wstring&              executable,
@@ -58,6 +59,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
     if (pid == 0) {
         std::signal(SIGPIPE, SIG_DFL);
         if (capture) {
+            setpgid(0, 0);
             const int in = input ? inPipe.readEnd.fd : open("/dev/null", O_RDONLY);
             dup2(in, 0);
             dup2(outPipe.writeEnd.fd, 1);
@@ -70,6 +72,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
         ReportExecFailure(execPipe.writeEnd.fd);
     }
 
+    if (capture) setpgid(pid, pid);
     execPipe.writeEnd.Close();
     int execError = 0;
     if (ReadExecFailure(execPipe.readEnd.fd, execError)) {

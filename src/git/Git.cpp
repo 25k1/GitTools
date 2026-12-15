@@ -5,7 +5,6 @@
 #include "util/System.hpp"
 
 #include <algorithm>
-#include <unordered_map>
 #include <utility>
 
 namespace git_tools {
@@ -18,14 +17,23 @@ constexpr wchar_t kGitExecutable[] = L"git.exe";
 constexpr wchar_t kGitExecutable[] = L"git";
 #endif
 
+const std::wstring& GitExecutable() {
+    static const std::wstring path = FindOnPath(kGitExecutable);
+    return path;
+}
+
 }
 
 ProcessResult RunGit(const std::vector<std::wstring>& args, const std::wstring& cwd,
                      StdioMode stdio, ProcessCanceller* cancel,
                      const OutputSink& onStdout, const std::string* input) {
     NoteGitStart(args);
-    ProcessResult r = RunProcess(kGitExecutable, args, cwd, stdio, cancel, onStdout,
-                                 input);
+    ProcessResult r;
+    if (const std::wstring& git = GitExecutable(); !git.empty()) {
+        r = RunProcess(git, args, cwd, stdio, cancel, onStdout, input);
+    } else {
+        r.errorMessage = std::wstring(kGitExecutable) + L" was not found on PATH";
+    }
     if (cancel && cancel->Cancelled())
         RecordGitCancelled(args);
     else
@@ -74,7 +82,6 @@ constexpr wchar_t kStatFormat[]  = L"--format=%x01";
 constexpr char    kStatMarker    = '\x01';
 constexpr size_t  kStatWaitRows  = 100;
 constexpr std::chrono::milliseconds kStatWaitTimeout{1000};
-constexpr long long                 kMaxLineCount = 1000000000LL;
 
 constexpr std::wstring_view kFormatFlags[]  = {L"--oneline", L"--pretty"};
 constexpr std::wstring_view kFormatPrefix[] = {L"--pretty=", L"--format="};
@@ -83,63 +90,6 @@ constexpr std::wstring_view kDisplayFlags[] = {
     L"--use-mailmap",   L"--no-use-mailmap",
 };
 constexpr std::wstring_view kDisplayPrefix[] = {L"--date=", L"--encoding="};
-
-std::wstring NormalizeNumstatPath(std::wstring_view p) {
-    const size_t arrow = p.find(L" => ");
-    if (arrow == p.npos) return std::wstring(p);
-    const size_t open  = p.rfind(L'{', arrow);
-    const size_t close = p.find(L'}', arrow);
-    if (open == p.npos || close == p.npos) {
-        return std::wstring(p.substr(arrow + 4));
-    }
-    std::wstring out(p.substr(0, open));
-    out += p.substr(arrow + 4, close - arrow - 4);
-    out += p.substr(close + 1);
-    return out;
-}
-
-struct NumStat {
-    int insertions = -1;
-    int deletions  = -1;
-};
-
-int ParseCount(std::wstring_view field) {
-    if (field == L"-") return -2;
-    long long value = 0;
-    return ParseDigits(field, value) ? static_cast<int>(std::min(value, kMaxLineCount))
-                                     : -1;
-}
-
-std::unordered_map<std::wstring, NumStat> ParseNumstat(std::wstring_view diff) {
-    std::unordered_map<std::wstring, NumStat> result;
-    ForEachLine(diff, [&](std::wstring_view line) {
-        if (line.empty() || line[0] == L':') return;
-        const std::vector<std::wstring> fields = Split(line, L'\t');
-        if (fields.size() < 3) return;
-        result[NormalizeNumstatPath(fields[2])] = NumStat{ParseCount(fields[0]),
-                                                          ParseCount(fields[1])};
-    });
-    return result;
-}
-
-std::vector<FileChange> ParseRawStatus(std::wstring_view diff) {
-    std::vector<FileChange> result;
-    ForEachLine(diff, [&](std::wstring_view line) {
-        if (line.empty() || line[0] != L':') return;
-        const size_t tab   = line.find(L'\t');
-        const size_t space = line.rfind(L' ', tab);
-        if (tab == line.npos || space == line.npos) return;
-        std::vector<std::wstring> fields = Split(line.substr(space + 1), L'\t');
-        if (fields.size() < 2 || fields[0].empty()) return;
-        FileChange& fc      = result.emplace_back();
-        fc.kindChar         = fields[0][0];
-        fc.kind             = KindFromChar(fc.kindChar);
-        const bool twoPaths = HasOldPath(fc.kind) && fields.size() >= 3;
-        if (twoPaths) fc.oldPath = std::move(fields[1]);
-        fc.path = std::move(fields[twoPaths ? 2 : 1]);
-    });
-    return result;
-}
 
 std::wstring CurrentBranchLabel(const std::wstring& cwd) {
     std::wstring branch = GitOutput({L"symbolic-ref", L"--short", L"-q", L"HEAD"}, cwd);
@@ -179,23 +129,6 @@ std::vector<std::wstring> DisplayArgs(const std::vector<std::wstring>& args) {
         }
     }
     return out;
-}
-
-CommitStat ParseShortStat(std::string_view line) {
-    CommitStat stat;
-    while (!line.empty()) {
-        const size_t     comma = std::min(line.find(','), line.size());
-        std::string_view part  = line.substr(0, comma);
-        line.remove_prefix(std::min(comma + 1, line.size()));
-
-        part.remove_prefix(std::min(part.find_first_not_of(' '), part.size()));
-        long long value = 0;
-        if (!ParseDigits(part.substr(0, part.find(' ')), value)) continue;
-        const int count = static_cast<int>(std::min(value, kMaxLineCount));
-        if (part.ends_with("(+)")) stat.insertions = count;
-        if (part.ends_with("(-)")) stat.deletions = count;
-    }
-    return stat;
 }
 
 }
@@ -414,14 +347,16 @@ std::vector<std::wstring> WithDateRange(std::vector<std::wstring> logArgs,
     return logArgs;
 }
 
-std::wstring LoadFilesDiff(const std::wstring&              sha,
-                           const std::vector<std::wstring>& paths,
-                           const std::wstring&              cwd) {
-    if (paths.empty()) return {};
-    ProcessResult r = RunGit(
-        Concat({L"show", L"--format=", L"--no-color", kDiffMerges, sha, L"--"}, paths),
-        cwd);
-    return r.ok() ? Utf8ToWide(r.stdoutText) : std::wstring();
+std::expected<std::wstring, std::wstring> LoadFilesDiff(
+    const std::wstring& sha, const std::vector<std::wstring>& paths,
+    const std::wstring& cwd) {
+    if (paths.empty()) return std::wstring();
+    ProcessResult r = RunGit(Concat({L"--literal-pathspecs", L"show", L"--format=",
+                                     L"--no-color", kDiffMerges, sha, L"--"},
+                                    paths),
+                             cwd);
+    if (!r.ok()) return std::unexpected(GitFailure(L"git show", r));
+    return Utf8ToWide(r.stdoutText);
 }
 
 BranchListResult LoadBranchList(const std::wstring& cwd) {
@@ -462,25 +397,12 @@ CommitDetails LoadCommitDetails(const std::wstring& sha, const std::wstring& cwd
     CommitDetails details;
     details.sha = sha;
 
-    ProcessResult r = RunGit(
-        {L"show", L"--format=%B%x00", kDiffMerges, L"--raw", L"--numstat", sha}, cwd,
-        StdioMode::Capture, cancel);
+    const ProcessResult r = RunGit(
+        {L"show", L"-z", L"--format=%B%x00", kDiffMerges, L"--raw", L"--numstat", sha},
+        cwd, StdioMode::Capture, cancel);
     if (!r.ok()) return details;
-
-    const std::wstring      output = Utf8ToWide(r.stdoutText);
-    const std::wstring_view view   = output;
-    const size_t            nul    = view.find(L'\0');
-    const std::wstring_view diff   = nul == view.npos ? view : view.substr(nul + 1);
-    if (nul != view.npos) details.message = TrimRight(view.substr(0, nul));
-
-    details.changes  = ParseRawStatus(diff);
-    const auto stats = ParseNumstat(diff);
-    for (FileChange& fc : details.changes) {
-        if (auto it = stats.find(fc.path); it != stats.end()) {
-            fc.insertions = it->second.insertions;
-            fc.deletions  = it->second.deletions;
-        }
-    }
+    details     = ParseCommitDetails(r.stdoutText);
+    details.sha = sha;
     return details;
 }
 
@@ -494,6 +416,7 @@ CommitDetailsLoader::~CommitDetailsLoader() {
 }
 
 void CommitDetailsLoader::Invalidate() {
+    std::lock_guard lock(mu_);
     ++token_;
     canceller_.Cancel();
 }
@@ -526,10 +449,11 @@ void CommitDetailsLoader::Run() {
             cv_.wait(lock, [this] { return stop_ || pendingTok_ >= 0; });
             if (stop_) return;
             token = std::exchange(pendingTok_, -1);
-            sha   = pendingSha_;
+            if (token != token_.load()) continue;
+            sha = pendingSha_;
+            canceller_.Reset();
         }
 
-        canceller_.Reset();
         auto details = std::make_shared<CommitDetails>(
             LoadCommitDetails(sha, cwd_, &canceller_));
         std::lock_guard lock(mu_);
