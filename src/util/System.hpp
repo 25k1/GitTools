@@ -13,6 +13,8 @@ std::wstring ExecutablePath();
 
 std::wstring CurrentDirectory();
 
+void EnterGitPrefix();
+
 bool SpawnDetachedProcess(const std::wstring& cwd,
                           const std::wstring& executable,
                           const std::vector<std::wstring>& args);

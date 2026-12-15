@@ -7,13 +7,16 @@
 #include "util/Text.hpp"
 
 #include <atomic>
+#include <chrono>
 #include <condition_variable>
 #include <functional>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <thread>
+#include <utility>
 #include <vector>
 
 namespace git_tools {
@@ -49,19 +52,63 @@ RepoContext OpenRepo();
 
 inline constexpr size_t kCommitPage = 500;
 
+class RecordStream {
+public:
+    struct Sink {
+        char                                      delimiter = '\0';
+        std::function<void(std::string_view)>     append;
+        std::function<size_t()>                   count;
+        std::function<void(const ProcessResult&)> finish;
+    };
+
+    explicit RecordStream(Sink sink);
+    ~RecordStream();
+
+    RecordStream(const RecordStream&)            = delete;
+    RecordStream& operator=(const RecordStream&) = delete;
+
+    void   Start(std::vector<std::wstring> args, std::wstring cwd);
+    void   Notify(std::function<void()> onRecords);
+    void   Request(size_t count);
+    void   WaitFor(size_t count);
+    void   WaitFor(size_t count, std::chrono::milliseconds timeout);
+    size_t Acknowledge();
+
+    template <typename F>
+    auto Locked(F&& f) {
+        std::lock_guard lock(mu_);
+        return f();
+    }
+
+private:
+    void Run(std::vector<std::wstring> args, std::wstring cwd);
+    void Consume(std::string_view bytes);
+    bool Reached(size_t count) const;
+    void Post();
+
+    Sink                    sink_;
+    std::mutex              mu_;
+    std::condition_variable cv_;
+    ProcessCanceller        canceller_;
+    std::string             pending_;
+    size_t                  acked_    = 0;
+    size_t                  wanted_   = kCommitPage;
+    bool                    finished_ = false;
+    bool                    stop_     = false;
+    bool                    posted_   = false;
+    std::function<void()>   notify_;
+    std::thread             worker_;
+};
+
 class CommitLoader {
 public:
     CommitLoader(const std::vector<std::wstring>& logArgs,
                  const std::wstring& cwd);
-    ~CommitLoader();
 
-    CommitLoader(const CommitLoader&)            = delete;
-    CommitLoader& operator=(const CommitLoader&) = delete;
-
-    void Notify(std::function<void()> onCommits);
-    void Request(size_t count);
-    void WaitFor(size_t count);
-    size_t AcknowledgeCount();
+    void Notify(std::function<void()> onCommits) { stream_.Notify(std::move(onCommits)); }
+    void Request(size_t count) { stream_.Request(count); }
+    void WaitFor(size_t count) { stream_.WaitFor(count); }
+    size_t AcknowledgeCount() { return stream_.Acknowledge(); }
     std::wstring ErrorMessage();
 
     Commit       At(size_t i);
@@ -71,33 +118,13 @@ public:
     void SetUnloadFar(bool on);
 
 private:
-    void Run(std::vector<std::wstring> args, std::wstring cwd);
     void Restore(size_t i);
-    void Consume(std::string_view bytes);
-    void Publish(std::vector<std::string_view> records, bool finished);
-    bool ClaimPost();
 
-    template <typename F>
-    auto Locked(F&& f) {
-        std::lock_guard lock(mu_);
-        return f();
-    }
-
-    std::mutex                mu_;
-    std::condition_variable   cv_;
-    ProcessCanceller          canceller_;
-    std::string               pending_;
     CommitStore               store_;
-    size_t                    acked_    = 0;
-    size_t                    wanted_   = kCommitPage;
-    bool                      finished_ = false;
-    bool                      stop_     = false;
-    bool                      posted_   = false;
-    std::function<void()>     notify_;
     std::wstring              error_;
     std::wstring              cwd_;
     std::vector<std::wstring> restoreArgs_;
-    std::thread               worker_;
+    RecordStream              stream_;
 };
 
 struct CommitListResult {
@@ -109,6 +136,30 @@ struct CommitListResult {
 CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
                                 const std::wstring& cwd,
                                 size_t first = kCommitPage);
+
+struct CommitStat {
+    int insertions = 0;
+    int deletions  = 0;
+};
+
+class CommitStatsLoader {
+public:
+    CommitStatsLoader(const std::vector<std::wstring>& logArgs,
+                      const std::wstring& cwd);
+
+    void Notify(std::function<void()> onStats) { stream_.Notify(std::move(onStats)); }
+    void Acknowledge() { stream_.Acknowledge(); }
+    void Request(size_t count) { stream_.Request(count); }
+
+    std::optional<CommitStat> At(size_t i, bool wait);
+
+private:
+    void ParseLine(std::string_view line);
+
+    std::vector<CommitStat> stats_;
+    size_t                  counted_ = 0;
+    RecordStream            stream_;
+};
 
 std::wstring QueryBranchLabel(const std::vector<std::wstring>& logArgs,
                               const std::wstring& cwd);

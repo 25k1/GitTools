@@ -63,6 +63,8 @@ void FinishDialog(wxDialog& dialog, wxSizer* sizer, int gap);
 
 wxTextCtrl* CreateReadOnlyText(wxWindow* parent, long extraStyle = 0);
 
+void SetInitialFocus(wxWindow* control);
+
 void SetReadOnlyText(wxTextCtrl* edit, const std::wstring& text);
 
 void MoveCaret(wxTextCtrl* edit, long position);

@@ -16,6 +16,7 @@
 #include <wx/timer.h>
 
 #include <algorithm>
+#include <limits>
 #include <memory>
 #include <optional>
 #include <string>
@@ -44,6 +45,16 @@ bool QueryMentions(const std::wstring& query, const std::wstring& name) {
         }
     }
     return false;
+}
+
+bool LineCountsShown() {
+    return std::ranges::any_of(VisibleColumns(kCommitColumns), [](size_t column) {
+        return column == kCommitInsertions || column == kCommitDeletions;
+    });
+}
+
+int ClampedSum(long long value) {
+    return static_cast<int>(std::min<long long>(value, std::numeric_limits<int>::max()));
 }
 
 std::wstring DescribeDates(const DateRange& dates) {
@@ -84,6 +95,7 @@ private:
     std::wstring          SelectedSha() const;
 
     std::wstring CommitCell(long row, long column) const;
+    std::optional<CommitStat> LineCounts(long row, const Commit& c) const;
     std::wstring KnownMessage(const Commit& c) const;
     std::wstring FullMessage(const Commit& c) const;
     const std::wstring* LoadedMessage(const Commit& c) const;
@@ -99,6 +111,9 @@ private:
     void OnDetailLoaded(int token, const std::shared_ptr<CommitDetails>& details);
 
     void AttachLoader();
+    bool WantsCommitStats() const;
+    void StartStats();
+    void OnStatsLoaded();
     void AppendLoadedCommits();
     void RequestCommitsNear(long row);
     bool ReloadCommitList();
@@ -110,20 +125,21 @@ private:
     void CopySelectedSha();
     void ShowCommitsContextMenu(const wxPoint& at);
 
-    LogWindowParams     params_;
-    VirtualList*        commits_ = nullptr;
-    wxTextCtrl*         message_ = nullptr;
-    ChangeList*         changes_ = nullptr;
-    std::wstring        messageShown_;
-    size_t              shown_      = 0;
-    CommitDetails       detail_;
-    long long           insertions_ = 0;
-    long long           deletions_  = 0;
-    wxTimer             loadTimer_;
-    int                 debounceMs_  = DebounceMs();
-    bool                loadPending_ = false;
-    DateRange           dates_;
-    CommitDetailsLoader detailLoader_;
+    LogWindowParams                    params_;
+    std::unique_ptr<CommitStatsLoader> stats_;
+    mutable long                       statsBlankRow_ = -1;
+    VirtualList*                       commits_ = nullptr;
+    wxTextCtrl*                        message_ = nullptr;
+    ChangeList*                        changes_ = nullptr;
+    std::wstring                       messageShown_;
+    size_t                             shown_      = 0;
+    CommitDetails                      detail_;
+    CommitStat                         detailStat_;
+    wxTimer                            loadTimer_;
+    int                                debounceMs_  = DebounceMs();
+    bool                               loadPending_ = false;
+    DateRange                          dates_;
+    CommitDetailsLoader                detailLoader_;
 };
 
 LogFrame::LogFrame(LogWindowParams params)
@@ -169,11 +185,12 @@ LogFrame::LogFrame(LogWindowParams params)
 
     if (params_.loader) AttachLoader();
     if (CommitCount() > 0) commits_->SelectOnly(0);
-    commits_->SetFocus();
+    SetInitialFocus(commits_);
 }
 
 LogFrame::~LogFrame() {
     loadTimer_.Stop();
+    stats_.reset();
     params_.loader.reset();
     detailLoader_.Stop();
 }
@@ -199,6 +216,7 @@ void LogFrame::OnOptionsChanged() {
     debounceMs_ = DebounceMs();
     if (params_.loader) {
         params_.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
+        if ((stats_ != nullptr) != WantsCommitStats()) StartStats();
     }
 }
 
@@ -223,12 +241,26 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
         case kCommitAuthor:  return std::move(c.author);
         case kCommitDate:    return std::move(c.date);
         case kCommitInsertions:
-        case kCommitDeletions:
-            if (c.fullSha != detail_.sha || row != SelectedIndex()) return {};
-            return std::to_wstring(column == kCommitInsertions ? insertions_
-                                                               : deletions_);
+        case kCommitDeletions: {
+            const std::optional<CommitStat> stat = LineCounts(row, c);
+            if (!stat) return {};
+            return std::to_wstring(column == kCommitInsertions ? stat->insertions
+                                                               : stat->deletions);
+        }
         default: return {};
     }
+}
+
+std::optional<CommitStat> LogFrame::LineCounts(long row, const Commit& c) const {
+    const bool selected = row == SelectedIndex();
+    if (stats_) {
+        if (std::optional<CommitStat> stat = stats_->At(static_cast<size_t>(row), selected)) {
+            return stat;
+        }
+        if (statsBlankRow_ < 0 || row < statsBlankRow_) statsBlankRow_ = row;
+    }
+    if (!selected || c.fullSha != detail_.sha) return std::nullopt;
+    return detailStat_;
 }
 
 const std::wstring* LogFrame::LoadedMessage(const Commit& c) const {
@@ -266,12 +298,13 @@ void LogFrame::ApplyCommitDetails(CommitDetails&& details) {
     detail_ = std::move(details);
     ShowCommitMessage();
 
-    insertions_ = 0;
-    deletions_  = 0;
+    long long insertions = 0;
+    long long deletions  = 0;
     for (const FileChange& fc : detail_.changes) {
-        insertions_ += std::max(fc.insertions, 0);
-        deletions_  += std::max(fc.deletions, 0);
+        insertions += std::max(fc.insertions, 0);
+        deletions  += std::max(fc.deletions, 0);
     }
+    detailStat_ = {ClampedSum(insertions), ClampedSum(deletions)};
     changes_->SetChanges(std::move(detail_.changes));
     if (const long row = SelectedIndex(); row >= 0) commits_->RefreshRow(row);
 }
@@ -318,6 +351,33 @@ void LogFrame::AttachLoader() {
     shown_ = params_.loader->AcknowledgeCount();
     params_.loader->Notify([this] { CallAfter([this] { AppendLoadedCommits(); }); });
     commits_->ResetRows(shown_);
+    StartStats();
+}
+
+bool LogFrame::WantsCommitStats() const {
+    return debounceMs_ <= 0 && LineCountsShown();
+}
+
+void LogFrame::StartStats() {
+    stats_.reset();
+    statsBlankRow_ = -1;
+    if (!WantsCommitStats()) return;
+    stats_ = std::make_unique<CommitStatsLoader>(WithDateRange(params_.logArgs, dates_),
+                                                 params_.repo.cwd);
+    if (const long row = SelectedIndex(); row >= 0) {
+        stats_->Request(static_cast<size_t>(row) + 1 + kCommitPage);
+    }
+    stats_->Notify([this] { CallAfter([this] { OnStatsLoaded(); }); });
+}
+
+void LogFrame::OnStatsLoaded() {
+    if (!stats_) return;
+    stats_->Acknowledge();
+    if (statsBlankRow_ < 0 || !stats_->At(static_cast<size_t>(statsBlankRow_), false)) {
+        return;
+    }
+    statsBlankRow_ = -1;
+    commits_->Refresh();
 }
 
 void LogFrame::AppendLoadedCommits() {
@@ -331,6 +391,7 @@ void LogFrame::AppendLoadedCommits() {
 void LogFrame::RequestCommitsNear(long row) {
     if (!params_.loader || row < 0) return;
     const size_t next = static_cast<size_t>(row) + 1;
+    if (stats_) stats_->Request(next + kCommitPage);
     if (next + kCommitPage / 2 >= CommitCount()) {
         params_.loader->Request(next + kCommitPage);
     }

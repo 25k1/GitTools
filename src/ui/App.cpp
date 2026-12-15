@@ -58,7 +58,7 @@ void ForceForeground(wxTopLevelWindow* window) {
 
     if (GetForegroundWindow() != hwnd) {
         window->RequestUserAttention();
-    } else if (const HWND focus = GetFocus()) {
+    } else if (const HWND focus = GetFocus(); focus && front != hwnd) {
         NotifyWinEvent(EVENT_OBJECT_FOCUS, focus, OBJID_CLIENT, CHILDID_SELF);
     }
 }
