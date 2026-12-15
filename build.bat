@@ -7,6 +7,7 @@ if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
 set "CONFIG=Release"
 set "BUILD_DIR=%ROOT%\build-clang"
 set "DO_CLEAN=0"
+set "TESTS=OFF"
 
 set "EXTRA="
 
@@ -15,12 +16,13 @@ if "%~1"=="" goto args_done
 set "ARG=%~1"
 if "%ARG:~0,2%"=="-D" goto add_define
 if /I "%ARG%"=="clean"          (set "DO_CLEAN=1" & shift & goto parse_args)
+if /I "%ARG%"=="test"           (set "TESTS=ON" & shift & goto parse_args)
 if /I "%ARG%"=="Debug"          (set "CONFIG=Debug" & shift & goto parse_args)
 if /I "%ARG%"=="Release"        (set "CONFIG=Release" & shift & goto parse_args)
 if /I "%ARG%"=="RelWithDebInfo" (set "CONFIG=RelWithDebInfo" & shift & goto parse_args)
 if /I "%ARG%"=="MinSizeRel"     (set "CONFIG=MinSizeRel" & shift & goto parse_args)
 echo ERROR: unknown argument "%ARG%"
-echo Usage: build.bat [Debug^|Release^|RelWithDebInfo^|MinSizeRel] [clean] [-DVAR=VALUE ...]
+echo Usage: build.bat [Debug^|Release^|RelWithDebInfo^|MinSizeRel] [clean] [test] [-DVAR=VALUE ...]
 exit /b 1
 :args_done
 goto args_parsed
@@ -96,6 +98,7 @@ if "%DO_CLEAN%"=="1" if exist "%BUILD_DIR%" (
 
 cmake -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja ^
     -DCMAKE_BUILD_TYPE=%CONFIG% ^
+    -DGITTOOLS_TESTS=%TESTS% ^
     "-DCMAKE_C_COMPILER=%CLANG_CL_CMAKE%" ^
     "-DCMAKE_CXX_COMPILER=%CLANG_CL_CMAKE%"%EXTRA%
 if errorlevel 1 (
@@ -109,6 +112,15 @@ if errorlevel 1 (
     echo.
     echo ERROR: build failed.
     exit /b 1
+)
+
+if "%TESTS%"=="ON" (
+    ctest --test-dir "%BUILD_DIR%" --output-on-failure
+    if errorlevel 1 (
+        echo.
+        echo ERROR: tests failed.
+        exit /b 1
+    )
 )
 
 echo.

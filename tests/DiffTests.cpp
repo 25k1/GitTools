@@ -1,0 +1,106 @@
+#include "git/Diff.hpp"
+
+#include <doctest/doctest.h>
+
+#include <string>
+#include <vector>
+
+using namespace git_tools;
+
+namespace {
+
+constexpr wchar_t kTwoFiles[] =
+    L"diff --git a/src/a.cpp b/src/a.cpp\n"
+    L"index 1111111..2222222 100644\n"
+    L"--- a/src/a.cpp\n"
+    L"+++ b/src/a.cpp\n"
+    L"@@ -1,3 +1,4 @@\n"
+    L" first\n"
+    L"-second\n"
+    L"+second changed\n"
+    L"+inserted\n"
+    L" third\n"
+    L"diff --git a/new.txt b/new.txt\n"
+    L"new file mode 100644\n"
+    L"--- /dev/null\n"
+    L"+++ b/new.txt\n"
+    L"@@ -0,0 +1 @@\n"
+    L"+hello\n";
+
+}
+
+TEST_CASE("SplitFileDiffs finds each file with its counts and kind") {
+    const std::vector<FileDiff> files = SplitFileDiffs(kTwoFiles);
+    REQUIRE(files.size() == 2);
+
+    CHECK(files[0].change.path == L"src/a.cpp");
+    CHECK(files[0].change.oldPath.empty());
+    CHECK(files[0].change.kind == FileChangeKind::Modified);
+    CHECK(files[0].change.insertions == 2);
+    CHECK(files[0].change.deletions == 1);
+    CHECK(files[0].line == 0);
+    CHECK(files[0].offset == 0);
+
+    CHECK(files[1].change.path == L"new.txt");
+    CHECK(files[1].change.kind == FileChangeKind::Added);
+    CHECK(files[1].change.insertions == 1);
+    CHECK(files[1].change.deletions == 0);
+    CHECK(files[1].line == 10);
+    CHECK(files[0].offset + files[0].length == files[1].offset);
+}
+
+TEST_CASE("SplitFileDiffs reads renames and binary files") {
+    const std::vector<FileDiff> files = SplitFileDiffs(
+        L"diff --git a/old name.txt b/new name.txt\n"
+        L"similarity index 90%\n"
+        L"rename from old name.txt\n"
+        L"rename to new name.txt\n"
+        L"diff --git a/logo.png b/logo.png\n"
+        L"Binary files a/logo.png and b/logo.png differ\n");
+    REQUIRE(files.size() == 2);
+    CHECK(files[0].change.kind == FileChangeKind::Renamed);
+    CHECK(files[0].change.oldPath == L"old name.txt");
+    CHECK(files[0].change.path == L"new name.txt");
+    CHECK(files[1].change.insertions == -2);
+    CHECK(files[1].change.deletions == -2);
+}
+
+TEST_CASE("SplitFileDiffs unquotes octal-escaped paths") {
+    const std::vector<FileDiff> files = SplitFileDiffs(
+        L"diff --git \"a/caf\\303\\251.txt\" \"b/caf\\303\\251.txt\"\n");
+    REQUIRE(files.size() == 1);
+    CHECK(files[0].change.path == L"caf\u00E9.txt");
+}
+
+TEST_CASE("SeparateFileDiffs puts blank lines between files") {
+    const std::wstring separated = SeparateFileDiffs(kTwoFiles);
+    CHECK(separated.find(L" third\n\n\ndiff --git a/new.txt") != std::wstring::npos);
+    CHECK(separated.starts_with(L"diff --git a/src/a.cpp"));
+}
+
+TEST_CASE("LocateInDiff maps a diff line to the new file line") {
+    const std::wstring          text  = kTwoFiles;
+    const std::vector<FileDiff> files = SplitFileDiffs(text);
+
+    const DiffLocation inserted = LocateInDiff(text, files, 8);
+    CHECK(inserted.path == L"src/a.cpp");
+    CHECK(inserted.line == 3);
+    CHECK(inserted.content == L"inserted");
+
+    const DiffLocation header = LocateInDiff(text, files, 1);
+    CHECK(header.path == L"src/a.cpp");
+    CHECK(header.line == 0);
+
+    const DiffLocation added = LocateInDiff(text, files, 15);
+    CHECK(added.path == L"new.txt");
+    CHECK(added.line == 1);
+    CHECK(added.content == L"hello");
+}
+
+TEST_CASE("MarkerWidths covers only hunk body lines") {
+    const std::vector<std::wstring> lines = {
+        L"diff --git a/x b/x", L"--- a/x", L"+++ b/x", L"@@ -1 +1 @@",
+        L"-old", L"+new", L" same",
+    };
+    CHECK(MarkerWidths(lines) == std::vector<size_t>{0, 0, 0, 0, 1, 1, 1});
+}

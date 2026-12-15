@@ -1,0 +1,15 @@
+string(REPLACE "," ";" sounds "${SOUNDS}")
+set(GITTOOLS_SOUND_DATA "")
+set(GITTOOLS_SOUND_CASES "")
+foreach(sound IN LISTS sounds)
+    string(REPLACE ":" ";" sound_parts "${sound}")
+    list(GET sound_parts 0 sound_name)
+    list(GET sound_parts 1 sound_file)
+    file(READ "${RESOURCE_DIR}/${sound_file}.flac" sound_hex HEX)
+    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," sound_hex "${sound_hex}")
+    string(APPEND GITTOOLS_SOUND_DATA
+        "constexpr unsigned char k${sound_name}[] = {${sound_hex}};\n")
+    string(APPEND GITTOOLS_SOUND_CASES
+        "        case Sound::${sound_name}: return Bytes(k${sound_name});\n")
+endforeach()
+configure_file("${TEMPLATE}" "${OUTPUT}" @ONLY)

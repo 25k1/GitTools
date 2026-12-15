@@ -46,24 +46,28 @@ if(WIN32)
     configure_file(resources/app.rc.in "${GITTOOLS_GENERATED_DIR}/app.rc" @ONLY)
 endif()
 
-set(GITTOOLS_SOUND_DATA "")
-set(GITTOOLS_SOUND_CASES "")
-foreach(sound IN ITEMS LineInserted:diffLineInserted LineDeleted:diffLineDeleted)
-    string(REPLACE ":" ";" sound_parts "${sound}")
-    list(GET sound_parts 0 sound_name)
-    list(GET sound_parts 1 sound_file)
-    set(sound_path "${GITTOOLS_RESOURCE_DIR}/${sound_file}.flac")
-    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${sound_path}")
-    file(READ "${sound_path}" sound_hex HEX)
-    string(REGEX REPLACE "([0-9a-f][0-9a-f])" "0x\\1," sound_hex "${sound_hex}")
-    string(APPEND GITTOOLS_SOUND_DATA
-        "constexpr unsigned char k${sound_name}[] = {${sound_hex}};\n")
-    string(APPEND GITTOOLS_SOUND_CASES
-        "        case Sound::${sound_name}: return Bytes(k${sound_name});\n")
+set(GITTOOLS_SOUNDS LineInserted:diffLineInserted LineDeleted:diffLineDeleted)
+set(GITTOOLS_SOUND_FILES "")
+foreach(sound IN LISTS GITTOOLS_SOUNDS)
+    string(REGEX REPLACE "^[^:]*:" "" sound_file "${sound}")
+    list(APPEND GITTOOLS_SOUND_FILES "${GITTOOLS_RESOURCE_DIR}/${sound_file}.flac")
 endforeach()
-configure_file(src/audio/Sounds.cpp.in "${GITTOOLS_GENERATED_DIR}/Sounds.cpp" @ONLY)
+string(REPLACE ";" "," GITTOOLS_SOUNDS_ARG "${GITTOOLS_SOUNDS}")
+add_custom_command(
+    OUTPUT "${GITTOOLS_GENERATED_DIR}/Sounds.cpp"
+    COMMAND "${CMAKE_COMMAND}"
+        "-DSOUNDS=${GITTOOLS_SOUNDS_ARG}"
+        "-DRESOURCE_DIR=${GITTOOLS_RESOURCE_DIR}"
+        "-DTEMPLATE=${CMAKE_CURRENT_SOURCE_DIR}/src/audio/Sounds.cpp.in"
+        "-DOUTPUT=${GITTOOLS_GENERATED_DIR}/Sounds.cpp"
+        -P "${CMAKE_CURRENT_SOURCE_DIR}/cmake/EmbedSounds.cmake"
+    DEPENDS
+        ${GITTOOLS_SOUND_FILES}
+        src/audio/Sounds.cpp.in
+        cmake/EmbedSounds.cmake
+    VERBATIM
+)
 
-set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
@@ -73,6 +77,8 @@ option(GITTOOLS_STATIC_CRT "Statically link the MSVC C runtime" ON)
 option(GITTOOLS_HYBRID_CRT "With the static CRT, use the Windows 10+ system UCRT" ON)
 option(GITTOOLS_VFE "Drop unused virtual functions with clang LTO" ON)
 option(GITTOOLS_LINK_MAP "Write gittools.map next to the executable" OFF)
+option(GITTOOLS_APP "Build the gittools application (needs wxWidgets)" ON)
+option(GITTOOLS_TESTS "Build the unit tests" OFF)
 if(GITTOOLS_STATIC_CRT)
     set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 else()
@@ -85,9 +91,37 @@ else()
     set(GITTOOLS_CLANG_CL FALSE)
 endif()
 
-if(MSVC)
-    set(GITTOOLS_CXX "$<COMPILE_LANGUAGE:CXX>")
+set(GITTOOLS_CXX "$<COMPILE_LANGUAGE:CXX>")
+set(GITTOOLS_OPT_LINK "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
+set(GITTOOLS_OPT "$<AND:$<COMPILE_LANGUAGE:C,CXX>,${GITTOOLS_OPT_LINK}>")
+set(GITTOOLS_OPT_CXX "$<AND:$<COMPILE_LANGUAGE:CXX>,${GITTOOLS_OPT_LINK}>")
 
+function(gittools_find_llvm_tools result)
+    get_filename_component(dir "${CMAKE_CXX_COMPILER}" DIRECTORY)
+    string(REGEX MATCH "^[0-9]+" major "${CMAKE_CXX_COMPILER_VERSION}")
+    set(found TRUE)
+    foreach(tool IN LISTS ARGN)
+        string(MAKE_C_IDENTIFIER "${tool}" id)
+        string(TOUPPER "GITTOOLS_${id}" var)
+        find_program(${var} NAMES "${tool}" "${tool}-${major}" HINTS "${dir}")
+        if(NOT ${var})
+            set(found FALSE)
+        endif()
+    endforeach()
+    set(${result} ${found} PARENT_SCOPE)
+endfunction()
+
+function(gittools_enable_clang_lto clang_prefix)
+    add_compile_options("$<${GITTOOLS_OPT}:-flto>")
+    if(GITTOOLS_VFE)
+        add_compile_options(
+            "$<${GITTOOLS_OPT_CXX}:${clang_prefix}-fwhole-program-vtables>"
+            "$<${GITTOOLS_OPT_CXX}:${clang_prefix}-fvirtual-function-elimination>"
+        )
+    endif()
+endfunction()
+
+if(MSVC)
     add_compile_options(
         "$<${GITTOOLS_CXX}:/utf-8>"
         "$<${GITTOOLS_CXX}:/GR->"
@@ -107,10 +141,6 @@ if(MSVC)
         add_compile_options("$<${GITTOOLS_CXX}:/EHs-c->")
         add_compile_definitions(_HAS_EXCEPTIONS=0)
     endif()
-
-    set(GITTOOLS_OPT_LINK "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
-    set(GITTOOLS_OPT "$<AND:$<COMPILE_LANGUAGE:C,CXX>,${GITTOOLS_OPT_LINK}>")
-    set(GITTOOLS_OPT_CXX "$<AND:$<COMPILE_LANGUAGE:CXX>,${GITTOOLS_OPT_LINK}>")
 
     string(REPLACE "/O2" "/Os"
         CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE}")
@@ -141,30 +171,17 @@ if(MSVC)
         add_compile_options("$<${GITTOOLS_OPT}:/GL>")
         add_link_options("$<${GITTOOLS_OPT_LINK}:/LTCG>")
     elseif(GITTOOLS_LTO AND GITTOOLS_CLANG_CL)
-        get_filename_component(GITTOOLS_CLANG_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-        find_program(GITTOOLS_LLD_LINK NAMES lld-link HINTS "${GITTOOLS_CLANG_DIR}")
-        find_program(GITTOOLS_LLVM_LIB NAMES llvm-lib HINTS "${GITTOOLS_CLANG_DIR}")
-        if(GITTOOLS_LLD_LINK AND GITTOOLS_LLVM_LIB)
+        gittools_find_llvm_tools(GITTOOLS_LLVM_FOUND lld-link llvm-lib)
+        if(GITTOOLS_LLVM_FOUND)
             set(CMAKE_LINKER "${GITTOOLS_LLD_LINK}")
             set(CMAKE_AR "${GITTOOLS_LLVM_LIB}")
-            add_compile_options("$<${GITTOOLS_OPT}:-flto>")
-            if(GITTOOLS_VFE)
-                add_compile_options(
-                    "$<${GITTOOLS_OPT_CXX}:/clang:-fwhole-program-vtables>"
-                    "$<${GITTOOLS_OPT_CXX}:/clang:-fvirtual-function-elimination>"
-                )
-            endif()
+            gittools_enable_clang_lto("/clang:")
             message(STATUS "gittools: LTO via ${GITTOOLS_LLD_LINK}")
         else()
             message(STATUS "gittools: lld-link or llvm-lib not found, LTO off")
         endif()
     endif()
 else()
-    set(GITTOOLS_CXX "$<COMPILE_LANGUAGE:CXX>")
-    set(GITTOOLS_OPT_LINK "$<OR:$<CONFIG:Release>,$<CONFIG:MinSizeRel>>")
-    set(GITTOOLS_OPT "$<AND:$<COMPILE_LANGUAGE:C,CXX>,${GITTOOLS_OPT_LINK}>")
-    set(GITTOOLS_OPT_CXX "$<AND:$<COMPILE_LANGUAGE:CXX>,${GITTOOLS_OPT_LINK}>")
-
     if(CMAKE_CXX_COMPILER_ID MATCHES "Clang")
         set(GITTOOLS_CLANG TRUE)
         set(GITTOOLS_SIZE_FLAG "-Oz")
@@ -203,33 +220,17 @@ else()
     endif()
 
     if(GITTOOLS_LTO AND GITTOOLS_CLANG)
-        get_filename_component(GITTOOLS_CLANG_DIR "${CMAKE_CXX_COMPILER}" DIRECTORY)
-        string(REGEX MATCH "^[0-9]+" GITTOOLS_CLANG_MAJOR "${CMAKE_CXX_COMPILER_VERSION}")
-        find_program(GITTOOLS_LLD
-            NAMES ld.lld "ld.lld-${GITTOOLS_CLANG_MAJOR}"
-            HINTS "${GITTOOLS_CLANG_DIR}")
-        find_program(GITTOOLS_LLVM_AR
-            NAMES llvm-ar "llvm-ar-${GITTOOLS_CLANG_MAJOR}"
-            HINTS "${GITTOOLS_CLANG_DIR}")
-        find_program(GITTOOLS_LLVM_RANLIB
-            NAMES llvm-ranlib "llvm-ranlib-${GITTOOLS_CLANG_MAJOR}"
-            HINTS "${GITTOOLS_CLANG_DIR}")
-        if(GITTOOLS_LLD AND GITTOOLS_LLVM_AR AND GITTOOLS_LLVM_RANLIB)
+        gittools_find_llvm_tools(GITTOOLS_LLVM_FOUND ld.lld llvm-ar llvm-ranlib)
+        if(GITTOOLS_LLVM_FOUND)
             set(CMAKE_AR "${GITTOOLS_LLVM_AR}")
             set(CMAKE_RANLIB "${GITTOOLS_LLVM_RANLIB}")
-            add_compile_options("$<${GITTOOLS_OPT}:-flto>")
+            gittools_enable_clang_lto("")
             add_link_options(
-                "--ld-path=${GITTOOLS_LLD}"
+                "--ld-path=${GITTOOLS_LD_LLD}"
                 "$<${GITTOOLS_OPT_LINK}:-flto>"
                 "$<${GITTOOLS_OPT_LINK}:-Wl,--icf=all>"
             )
-            if(GITTOOLS_VFE)
-                add_compile_options(
-                    "$<${GITTOOLS_OPT_CXX}:-fwhole-program-vtables>"
-                    "$<${GITTOOLS_OPT_CXX}:-fvirtual-function-elimination>"
-                )
-            endif()
-            message(STATUS "gittools: LTO via ${GITTOOLS_LLD}")
+            message(STATUS "gittools: LTO via ${GITTOOLS_LD_LLD}")
         else()
             message(STATUS "gittools: lld or llvm-ar not found, LTO off")
         endif()
@@ -246,7 +247,77 @@ else()
     endif()
 endif()
 
+function(gittools_configure_target target)
+    set_target_properties(${target} PROPERTIES CXX_STANDARD 23)
+    target_include_directories(${target} PRIVATE
+        "${PROJECT_SOURCE_DIR}/src"
+        "${GITTOOLS_GENERATED_DIR}"
+    )
+    if(WIN32)
+        target_compile_definitions(${target} PRIVATE
+            UNICODE
+            _UNICODE
+            NOMINMAX
+            WIN32_LEAN_AND_MEAN
+        )
+    endif()
+    if(MSVC)
+        target_compile_options(${target} PRIVATE "$<${GITTOOLS_CXX}:/W4>")
+    else()
+        target_compile_options(${target} PRIVATE
+            -Wall
+            -Wextra
+            -fvisibility=hidden
+            -fvisibility-inlines-hidden
+        )
+    endif()
+endfunction()
+
+if(WIN32)
+    set(GITTOOLS_PLATFORM_DIR src/platform/win)
+else()
+    set(GITTOOLS_PLATFORM_DIR src/platform/posix)
+endif()
+
+add_library(gittools_core OBJECT
+    src/git/CommitStore.cpp
+    src/git/Config.cpp
+    src/git/Diff.cpp
+    src/git/Git.cpp
+    src/git/Transcript.cpp
+    ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
+    ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
+    ${GITTOOLS_PLATFORM_DIR}/Process.cpp
+    ${GITTOOLS_PLATFORM_DIR}/System.cpp
+)
+gittools_configure_target(gittools_core)
+if(WIN32)
+    target_link_libraries(gittools_core PUBLIC user32 cabinet)
+else()
+    find_package(ZLIB REQUIRED)
+    find_package(Threads REQUIRED)
+    target_link_libraries(gittools_core PUBLIC ZLIB::ZLIB Threads::Threads)
+endif()
+
 include(FetchContent)
+
+if(GITTOOLS_TESTS)
+    enable_testing()
+    FetchContent_Declare(
+        doctest
+        URL https://github.com/doctest/doctest/archive/refs/tags/v2.4.12.tar.gz
+        URL_HASH SHA256=73381c7aa4dee704bd935609668cf41880ea7f19fa0504a200e13b74999c2d70
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR do-not-add-subdirectory
+    )
+    FetchContent_MakeAvailable(doctest)
+    add_subdirectory(tests)
+endif()
+
+if(NOT GITTOOLS_APP)
+    return()
+endif()
+
 FetchContent_Declare(
     miniaudio
     URL https://github.com/mackron/miniaudio/archive/refs/tags/0.11.25.tar.gz
@@ -485,14 +556,13 @@ set(wxUSE_NO_RTTI ON CACHE BOOL gittools FORCE)
 
 FetchContent_Declare(
     wxWidgets
-    URL https://github.com/wxWidgets/wxWidgets/releases/download/v3.3.3/wxWidgets-3.3.3.tar.bz2
-    URL_HASH SHA256=81b09d6dd9f1ed9301f8c55a968a488d0491f264dc2bab19a7e407ac67009482
+    URL https://github.com/wxWidgets/wxWidgets/releases/download/v3.4.0/wxWidgets-3.4.0.tar.bz2
+    URL_HASH SHA256=e23668b201f7be4379db70006e307414657a1739300c3720f5915947533031f9
     DOWNLOAD_EXTRACT_TIMESTAMP TRUE
     SYSTEM
 )
 set(CMAKE_CXX_STANDARD 14)
 FetchContent_MakeAvailable(wxWidgets)
-set(CMAKE_CXX_STANDARD 20)
 
 add_executable(gittools
     src/main.cpp
@@ -504,11 +574,6 @@ add_executable(gittools
     src/cli/Dispatch.cpp
     src/cli/Log.cpp
     src/cli/PullLog.cpp
-    src/git/CommitStore.cpp
-    src/git/Config.cpp
-    src/git/Diff.cpp
-    src/git/Git.cpp
-    src/git/Transcript.cpp
     src/ui/App.cpp
     src/ui/BranchWindow.cpp
     src/ui/ChangeList.cpp
@@ -526,19 +591,10 @@ add_executable(gittools
     "${GITTOOLS_GENERATED_DIR}/Sounds.cpp"
 )
 
-if(WIN32)
-    set(GITTOOLS_PLATFORM_DIR src/platform/win)
-else()
-    set(GITTOOLS_PLATFORM_DIR src/platform/posix)
-endif()
 target_sources(gittools PRIVATE
     ${GITTOOLS_PLATFORM_DIR}/Announce.cpp
-    ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
-    ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
     ${GITTOOLS_PLATFORM_DIR}/ListView.cpp
-    ${GITTOOLS_PLATFORM_DIR}/Process.cpp
     ${GITTOOLS_PLATFORM_DIR}/Shell.cpp
-    ${GITTOOLS_PLATFORM_DIR}/System.cpp
 )
 if(WIN32)
     target_sources(gittools PRIVATE "${GITTOOLS_GENERATED_DIR}/app.rc")
@@ -547,62 +603,39 @@ if(MSVC AND GITTOOLS_STATIC_CRT AND NOT GITTOOLS_EXCEPTIONS)
     target_sources(gittools PRIVATE src/platform/win/StdHooks.cpp)
 endif()
 
-target_include_directories(gittools PRIVATE src "${GITTOOLS_GENERATED_DIR}")
+gittools_configure_target(gittools)
 target_include_directories(gittools SYSTEM PRIVATE "${miniaudio_SOURCE_DIR}")
 
 target_compile_definitions(gittools PRIVATE
     wxDEBUG_LEVEL=${wxBUILD_DEBUG_LEVEL}
 )
-target_link_libraries(gittools PRIVATE wxWidgets::wxWidgets)
+target_link_libraries(gittools PRIVATE gittools_core wxWidgets::wxWidgets)
 
 if(WIN32)
-    target_compile_definitions(gittools PRIVATE
-        UNICODE
-        _UNICODE
-        NOMINMAX
-        WIN32_LEAN_AND_MEAN
-    )
     target_link_libraries(gittools PRIVATE
-        user32
         shell32
         advapi32
-        cabinet
         oleaut32
         uiautomationcore
     )
 else()
-    find_package(ZLIB REQUIRED)
-    find_package(Threads REQUIRED)
     find_package(PkgConfig REQUIRED)
     pkg_check_modules(GTK3 REQUIRED IMPORTED_TARGET gtk+-3.0)
     target_link_libraries(gittools PRIVATE
         PkgConfig::GTK3
-        ZLIB::ZLIB
-        Threads::Threads
         ${CMAKE_DL_LIBS}
         m
     )
 endif()
 
 if(MSVC)
-    target_compile_options(gittools PRIVATE "$<${GITTOOLS_CXX}:/W4>")
     target_link_options(gittools PRIVATE "/MANIFEST:NO")
     if(GITTOOLS_LINK_MAP)
         target_link_options(gittools PRIVATE "/MAP")
     endif()
-else()
-    target_compile_options(gittools PRIVATE
-        -Wall
-        -Wextra
-        -fvisibility=hidden
-        -fvisibility-inlines-hidden
-    )
-    if(GITTOOLS_LINK_MAP)
-        target_link_options(gittools PRIVATE
-            "-Wl,-Map=$<TARGET_FILE_DIR:gittools>/gittools.map")
-    endif()
+elseif(GITTOOLS_LINK_MAP)
+    target_link_options(gittools PRIVATE
+        "-Wl,-Map=$<TARGET_FILE_DIR:gittools>/gittools.map")
 endif()
 
-set_target_properties(gittools PROPERTIES
-    OUTPUT_NAME "gittools"
-)
+set_target_properties(gittools PROPERTIES OUTPUT_NAME "gittools")
