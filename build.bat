@@ -1,28 +1,27 @@
 @echo off
 setlocal
+cd /d "%~dp0"
 
-set "ROOT=%~dp0"
-if "%ROOT:~-1%"=="\" set "ROOT=%ROOT:~0,-1%"
-
+set "PRESET=windows"
 set "CONFIG=Release"
-set "BUILD_DIR=%ROOT%\build-clang"
-set "DO_CLEAN=0"
+set "FRESH="
+set "CLEAN_FIRST="
 set "TESTS=OFF"
-
 set "EXTRA="
 
 :parse_args
 if "%~1"=="" goto args_done
 set "ARG=%~1"
 if "%ARG:~0,2%"=="-D" goto add_define
-if /I "%ARG%"=="clean"          (set "DO_CLEAN=1" & shift & goto parse_args)
+if /I "%ARG%"=="clean"          (set "FRESH=--fresh" & set "CLEAN_FIRST=--clean-first" & shift & goto parse_args)
 if /I "%ARG%"=="test"           (set "TESTS=ON" & shift & goto parse_args)
+if /I "%ARG%"=="tests"          (set "PRESET=windows-tests" & shift & goto parse_args)
 if /I "%ARG%"=="Debug"          (set "CONFIG=Debug" & shift & goto parse_args)
 if /I "%ARG%"=="Release"        (set "CONFIG=Release" & shift & goto parse_args)
 if /I "%ARG%"=="RelWithDebInfo" (set "CONFIG=RelWithDebInfo" & shift & goto parse_args)
 if /I "%ARG%"=="MinSizeRel"     (set "CONFIG=MinSizeRel" & shift & goto parse_args)
 echo ERROR: unknown argument "%ARG%"
-echo Usage: build.bat [Debug^|Release^|RelWithDebInfo^|MinSizeRel] [clean] [test] [-DVAR=VALUE ...]
+echo Usage: build.bat [Debug^|Release^|RelWithDebInfo^|MinSizeRel] [clean] [test^|tests] [-DVAR=VALUE ...]
 exit /b 1
 :args_done
 goto args_parsed
@@ -34,6 +33,12 @@ set EXTRA=%EXTRA% "%DEF%"
 shift
 goto parse_args
 :args_parsed
+
+if /I "%PRESET%"=="windows-tests" (set "TESTS=ON" & goto preset_chosen)
+if /I "%CONFIG%"=="Debug" set "PRESET=windows-debug"
+if /I not "%CONFIG%"=="Debug" if /I not "%CONFIG%"=="Release" set EXTRA=%EXTRA% "-DCMAKE_BUILD_TYPE=%CONFIG%"
+set EXTRA=%EXTRA% "-DGITTOOLS_TESTS=%TESTS%"
+:preset_chosen
 
 if defined VCToolsInstallDir goto have_msvc_env
 
@@ -75,7 +80,7 @@ echo Install the "C++ Clang tools for Windows" component in the Visual Studio
 echo Installer, or set CLANG_CL to the full path of clang-cl.exe.
 exit /b 1
 :clang_found
-set "CLANG_CL_CMAKE=%CLANG_CL:\=/%"
+for %%d in ("%CLANG_CL%") do set "PATH=%%~dpd;%PATH%"
 echo Using %CLANG_CL%
 "%CLANG_CL%" --version | findstr /b /c:"clang version"
 where ninja >nul 2>nul
@@ -91,38 +96,25 @@ if errorlevel 1 (
     exit /b 1
 )
 
-if "%DO_CLEAN%"=="1" if exist "%BUILD_DIR%" (
-    echo Cleaning %BUILD_DIR%
-    rmdir /s /q "%BUILD_DIR%"
-)
-
-cmake -S "%ROOT%" -B "%BUILD_DIR%" -G Ninja ^
-    -DCMAKE_BUILD_TYPE=%CONFIG% ^
-    -DGITTOOLS_TESTS=%TESTS% ^
-    "-DCMAKE_C_COMPILER=%CLANG_CL_CMAKE%" ^
-    "-DCMAKE_CXX_COMPILER=%CLANG_CL_CMAKE%"%EXTRA%
+cmake --preset %PRESET% %FRESH%%EXTRA%
 if errorlevel 1 (
     echo.
     echo ERROR: configure failed.
     exit /b 1
 )
 
-cmake --build "%BUILD_DIR%"
+cmake --build --preset %PRESET% %CLEAN_FIRST%
 if errorlevel 1 (
     echo.
     echo ERROR: build failed.
     exit /b 1
 )
 
-if "%TESTS%"=="ON" (
-    ctest --test-dir "%BUILD_DIR%" --output-on-failure
-    if errorlevel 1 (
-        echo.
-        echo ERROR: tests failed.
-        exit /b 1
-    )
+if "%TESTS%"=="OFF" exit /b 0
+ctest --preset %PRESET%
+if errorlevel 1 (
+    echo.
+    echo ERROR: tests failed.
+    exit /b 1
 )
-
-echo.
-for %%f in ("%BUILD_DIR%\gittools.exe") do echo Built %CONFIG%: %%~ff  (%%~zf bytes)
 exit /b 0

@@ -43,7 +43,7 @@ build.bat Release clean -DGITTOOLS_VERSION=1.2.3
 ./build.sh Release clean -DGITTOOLS_VERSION=1.2.3
 ```
 
-Add `test` to also build and run the unit tests (`build.bat test`, `./build.sh test`).
+Add `test` to also build and run the unit tests (`build.bat test`, `./build.sh test`), or `tests` to build and run only them. Both scripts use the presets in `CMakePresets.json`, which IDEs pick up too.
 
 ## Install
 

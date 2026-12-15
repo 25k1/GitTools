@@ -69,6 +69,7 @@ add_custom_command(
 )
 
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
+set(CMAKE_EXPORT_COMPILE_COMMANDS ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
 option(GITTOOLS_LTO "Link-time optimisation in optimised builds" ON)
@@ -639,3 +640,8 @@ elseif(GITTOOLS_LINK_MAP)
 endif()
 
 set_target_properties(gittools PROPERTIES OUTPUT_NAME "gittools")
+add_custom_command(TARGET gittools POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" "-DFILE=$<TARGET_FILE:gittools>"
+        -P "${PROJECT_SOURCE_DIR}/cmake/ReportSize.cmake"
+    VERBATIM
+)

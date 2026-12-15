@@ -2,6 +2,7 @@ build/
 out/
 build-clang/
 build-linux/
+build-tests/
 .vs/
 .vscode/
 CMakeUserPresets.json
