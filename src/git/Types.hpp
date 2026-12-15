@@ -59,6 +59,7 @@ struct LineCount {
 struct FileChange {
     FileChangeKind kind     = FileChangeKind::Other;
     wchar_t        kindChar = L'?';
+    std::wstring   state;
     std::wstring   path;
     std::wstring   oldPath;
     LineCount      insertions;

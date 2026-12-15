@@ -4,11 +4,14 @@ add_executable(gittools_tests
     CompressionTests.cpp
     ConfigTests.cpp
     DiffTests.cpp
+    EditorFileTests.cpp
     EncodingTests.cpp
     GitTests.cpp
+    WorkTreeTests.cpp
     ParserTests.cpp
     PlacementTests.cpp
     ProcessTests.cpp
+    RebaseTests.cpp
     RowCacheTests.cpp
     TextSearchTests.cpp
     TextTests.cpp

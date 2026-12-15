@@ -66,6 +66,7 @@ GitResult<RepoContext> OpenRepo() {
         return std::unexpected(GitError{L"Not inside a git repository:\n\n" +
                                         Utf8ToWide(TrimRight(r.stderrText))});
     }
+    repo.gitDir   = paths.gitDir;
     repo.workTree = std::move(paths.workTree);
     repo.root     = repo.workTree.empty() ? std::move(paths.gitDir) : repo.workTree;
     return repo;
@@ -778,6 +779,14 @@ void CommitDetailsLoader::Run() {
         if (worker_.stopping) return;
         done_(token, std::move(details));
     }
+}
+
+GitResult<std::wstring> LoadCommitDiff(const std::wstring& sha, const std::wstring& cwd,
+                                       ProcessCanceller* cancel) {
+    const ProcessResult r = RunGit(
+        {L"show", L"--format=", L"--no-color", kDiffMerges, sha}, cwd, StdioMode::Capture,
+        cancel);
+    return Checked(L"git show", r).transform([&] { return Utf8ToWide(r.stdoutText); });
 }
 
 std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd) {

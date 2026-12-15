@@ -1,3 +1,4 @@
+#include "TempRepo.hpp"
 #include "git/Git.hpp"
 #include "git/Transcript.hpp"
 #include "util/System.hpp"
@@ -14,44 +15,6 @@
 
 using namespace git_tools;
 namespace fs = std::filesystem;
-
-namespace {
-
-class TempRepo {
-public:
-    TempRepo() : path_(fs::temp_directory_path() / "gittools-tests-repo") {
-        fs::remove_all(path_);
-        fs::create_directories(path_);
-        Git({L"init", L"-q", L"-b", L"main"});
-    }
-
-    ~TempRepo() {
-        std::error_code ignored;
-        fs::remove_all(path_, ignored);
-    }
-
-    TempRepo(const TempRepo&)            = delete;
-    TempRepo& operator=(const TempRepo&) = delete;
-
-    std::wstring Path() const { return path_.wstring(); }
-
-    void Git(std::vector<std::wstring> args) const {
-        REQUIRE(RunGit(Concat({L"-c", L"user.name=Test User", L"-c",
-                               L"user.email=test@example.com"},
-                              args),
-                       Path())
-                    .ok());
-    }
-
-    void Commit(const std::wstring& subject) const {
-        Git({L"commit", L"-q", L"--allow-empty", L"-m", subject});
-    }
-
-private:
-    fs::path path_;
-};
-
-}
 
 TEST_CASE("OpenRepo finds the work tree, or the git dir when outside it") {
     const TempRepo repo;

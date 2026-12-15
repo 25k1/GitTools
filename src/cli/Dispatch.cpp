@@ -3,10 +3,13 @@
 #include "Version.h"
 #include "cli/Alias.hpp"
 #include "cli/Branches.hpp"
+#include "cli/Commit.hpp"
 #include "cli/Detached.hpp"
 #include "cli/DiffView.hpp"
+#include "cli/Editor.hpp"
 #include "cli/Log.hpp"
 #include "cli/PullLog.hpp"
+#include "cli/Rebase.hpp"
 #include "git/Config.hpp"
 #include "git/Git.hpp"
 #include "ui/App.hpp"
@@ -50,12 +53,17 @@ int RunUsage() {
         L"  gittools log [args]            open the log window for any git-log args\n"
         L"  gittools log-range OLD NEW     open the log window for OLD..NEW\n"
         L"  gittools branch                open the branch switcher\n"
+        L"  gittools commit                open the commit window\n"
+        L"  gittools rebase [UPSTREAM]     rebase interactively, or resolve a rebase or "
+        L"merge in progress\n"
         L"  gittools diff-view             show a diff read from standard input\n"
-        L"  gittools install-alias         add `git pl` / `git lg` / `git br` to "
+        L"  gittools install-alias         add `git pl` / `lg` / `br` / `ci` / `rb` to "
         L"~/.gitconfig\n"
         L"  gittools uninstall-alias       remove those aliases\n"
         L"  gittools install-diff          open `git diff` in gittools (pager.diff)\n"
         L"  gittools uninstall-diff        restore the normal `git diff` pager\n"
+        L"  gittools install-editor        use gittools as git's editor (core.editor)\n"
+        L"  gittools uninstall-editor      restore the previous editor\n"
         L"  gittools --version, -v         print the version\n";
     return RunGuiInfo(L"gittools", usage);
 }
@@ -78,20 +86,27 @@ struct Command {
 };
 
 constexpr Command kCommands[] = {
-    {L"--version",       WithoutArgs<RunVersion>,             Console::Keep             },
-    {L"-v",              WithoutArgs<RunVersion>,             Console::Keep             },
-    {L"--help",          WithoutArgs<RunUsage>,               Console::Free             },
-    {L"-h",              WithoutArgs<RunUsage>,               Console::Free             },
-    {L"test-git",        WithoutArgs<RunTestGit>,             Console::Free             },
-    {L"pull-log",        RunPullLog,                          Console::KeepUntilDetached},
-    {L"log",             RunLog,                              Console::KeepUntilDetached},
-    {L"log-range",       RunLogRange,                         Console::Free             },
-    {L"branch",          RunBranch,                           Console::KeepUntilDetached},
-    {kDiffViewCommand,   RunDiffView,                         Console::KeepUntilDetached},
-    {L"install-alias",   WithoutArgs<RunInstallAlias>,        Console::Keep             },
-    {L"uninstall-alias", WithoutArgs<RunUninstallAlias>,      Console::Keep             },
-    {L"install-diff",    WithoutArgs<RunInstallDiffViewer>,   Console::Keep             },
-    {L"uninstall-diff",  WithoutArgs<RunUninstallDiffViewer>, Console::Keep             },
+    {L"--version",        WithoutArgs<RunVersion>,             Console::Keep             },
+    {L"-v",               WithoutArgs<RunVersion>,             Console::Keep             },
+    {L"--help",           WithoutArgs<RunUsage>,               Console::Free             },
+    {L"-h",               WithoutArgs<RunUsage>,               Console::Free             },
+    {L"test-git",         WithoutArgs<RunTestGit>,             Console::Free             },
+    {L"pull-log",         RunPullLog,                          Console::KeepUntilDetached},
+    {L"log",              RunLog,                              Console::KeepUntilDetached},
+    {L"log-range",        RunLogRange,                         Console::Free             },
+    {L"branch",           RunBranch,                           Console::KeepUntilDetached},
+    {L"commit",           RunCommit,                           Console::KeepUntilDetached},
+    {L"rebase",           RunRebase,                           Console::KeepUntilDetached},
+    {kDiffViewCommand,    RunDiffView,                         Console::KeepUntilDetached},
+    {L"install-alias",    WithoutArgs<RunInstallAlias>,        Console::Keep             },
+    {L"uninstall-alias",  WithoutArgs<RunUninstallAlias>,      Console::Keep             },
+    {L"install-diff",     WithoutArgs<RunInstallDiffViewer>,   Console::Keep             },
+    {L"uninstall-diff",   WithoutArgs<RunUninstallDiffViewer>, Console::Keep             },
+    {L"editor",           RunEditor,                           Console::Keep             },
+    {L"install-editor",   WithoutArgs<RunInstallEditor>,       Console::Keep             },
+    {L"uninstall-editor", WithoutArgs<RunUninstallEditor>,     Console::Keep             },
+    {L"todo-capture",     RunTodoCapture,                      Console::Free             },
+    {L"write-todo",       RunWriteTodo,                        Console::Free             },
 };
 
 }

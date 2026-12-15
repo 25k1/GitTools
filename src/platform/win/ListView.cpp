@@ -130,6 +130,15 @@ CheckList::CheckList(wxWindow* parent, const wxSize& size)
         event.Skip();
         SetColumnWidth(0, GetClientSize().x);
     });
+    Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent& event) {
+        const long row = GetFirstSelected();
+        wxRect     rect;
+        if (event.GetPosition() != wxDefaultPosition) {
+            OpenContextMenu(ScreenToClient(event.GetPosition()));
+        } else if (row >= 0 && GetItemRect(row, rect, wxLIST_RECT_LABEL)) {
+            OpenContextMenu(rect.GetBottomLeft());
+        }
+    });
 }
 
 void CheckList::ClearRows() {
@@ -156,6 +165,10 @@ long CheckList::SelectedRow() const {
 
 void CheckList::SelectOnly(long row) {
     SelectOnlyRow(this, row);
+}
+
+size_t CheckList::RowCount() const {
+    return static_cast<size_t>(GetItemCount());
 }
 
 }

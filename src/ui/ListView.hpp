@@ -84,12 +84,22 @@ class CheckList : public CheckListBase {
 public:
     CheckList(wxWindow* parent, const wxSize& size);
 
-    void ClearRows();
-    void AppendRow(const std::wstring& text, bool checked);
-    void SetRow(long row, const std::wstring& text, bool checked);
-    bool IsRowChecked(long row) const;
-    long SelectedRow() const;
-    void SelectOnly(long row);
+    void   ClearRows();
+    void   AppendRow(const std::wstring& text, bool checked);
+    void   SetRow(long row, const std::wstring& text, bool checked);
+    bool   IsRowChecked(long row) const;
+    long   SelectedRow() const;
+    void   SelectOnly(long row);
+    size_t RowCount() const;
+
+    void WhenContextMenu(std::function<void(const wxPoint& at)> fn) {
+        contextMenu_ = std::move(fn);
+    }
+
+private:
+    void OpenContextMenu(const wxPoint& at);
+
+    std::function<void(const wxPoint&)> contextMenu_;
 };
 
 void ApplyColumnLayoutEverywhere();

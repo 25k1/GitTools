@@ -19,6 +19,8 @@ constexpr AliasSpec kAliases[] = {
     {L"pl", L"pull-log"},
     {L"lg", L"log"     },
     {L"br", L"branch"  },
+    {L"ci", L"commit"  },
+    {L"rb", L"rebase"  },
 };
 
 std::wstring AliasKey(const AliasSpec& a) {

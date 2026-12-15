@@ -44,6 +44,7 @@ struct RepoContext {
     std::wstring cwd;
     std::wstring root;
     std::wstring workTree;
+    std::wstring gitDir;
 };
 
 [[nodiscard]] GitResult<RepoContext> OpenRepo();
@@ -245,6 +246,10 @@ private:
 };
 
 std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd);
+
+[[nodiscard]] GitResult<std::wstring> LoadCommitDiff(const std::wstring& sha,
+                                                     const std::wstring& cwd,
+                                                     ProcessCanceller* cancel = nullptr);
 
 [[nodiscard]] GitResult<std::wstring> LoadFilesDiff(
     const std::wstring& sha, const std::vector<std::wstring>& paths,

@@ -177,4 +177,15 @@ bool OpenWithEditor(const std::wstring& path, int line) {
     return Launch(editor, args);
 }
 
+bool MoveToTrash(const std::wstring& path) {
+    std::wstring from = path;
+    std::ranges::replace(from, L'/', L'\\');
+    from.push_back(L'\0');
+    SHFILEOPSTRUCTW op{};
+    op.wFunc  = FO_DELETE;
+    op.pFrom  = from.c_str();
+    op.fFlags = FOF_ALLOWUNDO | FOF_NOCONFIRMATION | FOF_SILENT | FOF_NOERRORUI;
+    return SHFileOperationW(&op) == 0 && !op.fAnyOperationsAborted;
+}
+
 }

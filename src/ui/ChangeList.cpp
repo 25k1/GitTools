@@ -28,8 +28,9 @@ std::wstring ChangeName(const FileChange& fc) {
 
 std::wstring ChangeCell(const FileChange& fc, long column) {
     switch (static_cast<ChangeColumn>(column)) {
-        case kChangeName:  return ChangeName(fc);
-        case kChangeState: return std::wstring(1, fc.kindChar);
+        case kChangeName: return ChangeName(fc);
+        case kChangeState:
+            return fc.state.empty() ? std::wstring(1, fc.kindChar) : fc.state;
         case kChangeInsertions:
             return FormatCount(fc.insertions, fc.kind == FileChangeKind::Deleted);
         case kChangeDeletions:
@@ -68,7 +69,7 @@ MenuEntries ChangeList::FileEntries() {
     MenuEntries        entries{
                {L"&View diff\tEnter",   [this] { OpenDiff(); },           selected },
                {L"&Open file location", [this] { RevealSelectedFile(); }, canReveal},
-               {L"&Edit file",          [this] { EditSelectedFile(); },   canEdit  },
+               {L"&Edit file\tCtrl+E",  [this] { EditSelectedFile(); },   canEdit  },
     };
     return ScopedTo(this, std::move(entries));
 }
@@ -138,7 +139,9 @@ std::wstring ChangeList::SelectedFilePath() const {
 
 void ChangeList::ShowContextMenu(const wxPoint& at) {
     if (SelectedChangeRows().empty()) return;
-    ShowPopupMenu(this, at, AppendGroup(FileEntries(), EditEntries()));
+    MenuEntries entries = AppendGroup(FileEntries(), EditEntries());
+    if (extra_) entries = AppendGroup(std::move(entries), extra_());
+    ShowPopupMenu(this, at, entries);
 }
 
 }

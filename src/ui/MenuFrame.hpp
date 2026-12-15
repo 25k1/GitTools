@@ -30,6 +30,8 @@ public:
     void Present();
     void RunModal();
 
+    static void NotifyRepositoryChanged();
+
 protected:
     MenuEntry   OptionsEntry();
     MenuEntries FileMenu(MenuEntries entries);
@@ -40,8 +42,10 @@ protected:
 
     virtual std::vector<MenuSection> Menus() = 0;
     virtual MenuEntries              WindowEntries();
+    virtual const wchar_t*           CloseText() const { return L"&Close\tEsc"; }
     virtual void                     OnOptionsChanged() {}
     virtual void                     OnTasksCancelled() {}
+    virtual void                     OnRepositoryChanged() {}
 
 private:
     struct Command {

@@ -36,6 +36,12 @@ constexpr ColumnDef kBranchDefs[] = {
     {kBranchSubject,  L"subject",  L"Subject",      400},
 };
 
+constexpr ColumnDef kTodoDefs[] = {
+    {kTodoAction,  L"action",  L"Action",  90 },
+    {kTodoSubject, L"subject", L"Subject", 480},
+    {kTodoHash,    L"hash",    L"Hash",    90 },
+};
+
 template <size_t N>
 constexpr bool Indexed(const ColumnDef (&defs)[N], size_t count) {
     for (size_t i = 0; i < N; ++i) {
@@ -47,18 +53,21 @@ constexpr bool Indexed(const ColumnDef (&defs)[N], size_t count) {
 static_assert(Indexed(kCommitDefs, kCommitColumnCount));
 static_assert(Indexed(kChangeDefs, kChangeColumnCount));
 static_assert(Indexed(kBranchDefs, kBranchColumnCount));
+static_assert(Indexed(kTodoDefs, kTodoColumnCount));
 
 }
 
 const ColumnSet kCommitColumns{L"Commits", L"commitcolumns", kCommitDefs};
 const ColumnSet kChangeColumns{L"Changes", L"changecolumns", kChangeDefs};
 const ColumnSet kBranchColumns{L"Branches", L"branchcolumns", kBranchDefs};
+const ColumnSet kTodoColumns{L"Rebase", L"todocolumns", kTodoDefs};
 
 std::span<const ColumnSet* const> ColumnSets() {
     static const ColumnSet* const sets[] = {
         &kCommitColumns,
         &kChangeColumns,
         &kBranchColumns,
+        &kTodoColumns,
     };
     return sets;
 }
