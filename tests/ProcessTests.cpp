@@ -4,7 +4,6 @@
 #include <doctest/doctest.h>
 
 #include <chrono>
-#include <filesystem>
 #include <thread>
 
 #ifdef _WIN32
@@ -148,27 +147,3 @@ TEST_CASE("a child without input reads end of file") {
     CHECK(r.stdoutText.empty());
 }
 #endif
-
-TEST_CASE("OpenRepo finds the work tree, or the git dir when outside it") {
-    namespace fs        = std::filesystem;
-    const fs::path base = fs::temp_directory_path() / "gittools-tests-open-repo";
-    fs::remove_all(base);
-    fs::create_directories(base);
-    REQUIRE(RunGit({L"init", L"-q", base.wstring()}).ok());
-    const fs::path previous = fs::current_path();
-
-    fs::current_path(base);
-    const RepoContext top = OpenRepo();
-    CHECK(top.ok());
-    CHECK(fs::equivalent(top.root, base));
-    CHECK(fs::equivalent(top.workTree, base));
-
-    fs::current_path(base / ".git");
-    const RepoContext inside = OpenRepo();
-    CHECK(inside.ok());
-    CHECK(inside.workTree.empty());
-    CHECK(fs::equivalent(inside.root, base / ".git"));
-
-    fs::current_path(previous);
-    fs::remove_all(base);
-}

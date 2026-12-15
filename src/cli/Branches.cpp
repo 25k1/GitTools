@@ -12,20 +12,20 @@ namespace {
 constexpr wchar_t kTitle[] = L"gittools branch";
 
 int RunBranchInChild() {
-    RepoContext repo;
-    if (!OpenRepoOrReport(kTitle, repo)) return 1;
+    const std::optional<RepoContext> repo = OpenRepoOrReport(kTitle);
+    if (!repo) return 1;
 
-    BranchListResult lr = LoadBranchList(repo.cwd);
-    if (!lr.errorMessage.empty()) {
-        ShowError(nullptr, kTitle, lr.errorMessage);
+    GitResult<std::vector<Branch>> branches = LoadBranchList(repo->cwd);
+    if (!branches) {
+        ReportError(nullptr, kTitle, branches.error());
         return 1;
     }
-    if (lr.branches.empty()) {
+    if (branches->empty()) {
         ShowError(nullptr, kTitle, L"No branches.");
         return 0;
     }
     return ShowBranchWindow(
-        {L"gittools - branches - " + repo.root, repo.cwd, std::move(lr.branches)});
+        {L"gittools - branches - " + repo->root, repo->cwd, std::move(*branches)});
 }
 
 }

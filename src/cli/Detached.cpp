@@ -16,10 +16,13 @@ std::vector<std::wstring> ArgsFrom(int argc, wchar_t** argv, int first) {
                         : std::vector<std::wstring>();
 }
 
-bool OpenRepoOrReport(const wchar_t* title, RepoContext& repo) {
-    repo = OpenRepo();
-    if (!repo.ok()) ShowError(nullptr, title, repo.errorMessage);
-    return repo.ok();
+std::optional<RepoContext> OpenRepoOrReport(const wchar_t* title) {
+    GitResult<RepoContext> repo = OpenRepo();
+    if (!repo) {
+        ReportError(nullptr, title, repo.error());
+        return std::nullopt;
+    }
+    return std::move(*repo);
 }
 
 int SpawnDetachedSelf(const std::wstring&              subcommand,

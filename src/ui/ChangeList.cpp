@@ -15,10 +15,10 @@ namespace git_tools {
 
 namespace {
 
-std::wstring FormatCount(int value, bool suppressed) {
+std::wstring FormatCount(LineCount count, bool suppressed) {
     if (suppressed) return L"";
-    if (value == -2) return L"bin";
-    return value < 0 ? std::wstring() : std::to_wstring(value);
+    if (count.IsBinary()) return L"bin";
+    return count.Known() ? std::to_wstring(count.value) : std::wstring();
 }
 
 std::wstring ChangeName(const FileChange& fc) {

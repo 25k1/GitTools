@@ -80,9 +80,9 @@ void BranchFrame::ShowBranches() {
 }
 
 void BranchFrame::Reload() {
-    BranchListResult lr = LoadBranchList(params_.cwd);
-    if (!lr.errorMessage.empty()) return;
-    params_.branches = std::move(lr.branches);
+    GitResult<std::vector<Branch>> branches = LoadBranchList(params_.cwd);
+    if (!branches) return;
+    params_.branches = std::move(*branches);
     ShowBranches();
 }
 
@@ -95,9 +95,8 @@ void BranchFrame::OnCheckout() {
         b->isRemote && slash != std::wstring::npos) {
         target.erase(0, slash + 1);
     }
-    const ProcessResult r = CheckoutBranch(target, params_.cwd);
-    if (!r.ok()) {
-        ShowError(this, L"Checkout failed", GitFailure(L"git checkout " + target, r));
+    if (const GitResult<> checkout = CheckoutBranch(target, params_.cwd); !checkout) {
+        ReportError(this, L"Checkout failed", checkout.error());
         return;
     }
     Reload();

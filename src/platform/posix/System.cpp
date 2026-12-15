@@ -2,9 +2,9 @@
 
 #include "platform/posix/Fd.hpp"
 
+#include <climits>
 #include <cstdio>
 #include <cstdlib>
-#include <limits.h>
 #include <sys/stat.h>
 
 namespace git_tools {
@@ -103,20 +103,20 @@ bool SpawnDetachedProcess(const std::wstring& cwd, const std::wstring& executabl
 
     status.writeEnd.Reset();
     WaitChild(pid);
-    int        err    = 0;
-    const bool failed = ReadExecFailure(status.readEnd.Get(), err);
-    if (failed) lastError = err;
-    return !failed;
+    const std::optional<int> error = ReadExecFailure(status.readEnd.Get());
+    if (error) lastError = *error;
+    return !error;
 }
 
 std::wstring LastSystemError() {
     return ErrorText(lastError);
 }
 
-bool ReadStandardInput(std::string& bytes) {
-    if (isatty(0)) return false;
+std::optional<std::string> ReadStandardInput() {
+    if (isatty(0)) return std::nullopt;
+    std::string bytes;
     ReadAll(0, [&](std::string_view chunk) { bytes.append(chunk); });
-    return true;
+    return bytes;
 }
 
 std::string ReadFileBytes(const std::wstring& path) {

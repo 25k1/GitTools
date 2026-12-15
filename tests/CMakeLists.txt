@@ -1,12 +1,15 @@
 add_executable(gittools_tests
     Main.cpp
     CommitStoreTests.cpp
+    CompressionTests.cpp
     ConfigTests.cpp
     DiffTests.cpp
     EncodingTests.cpp
+    GitTests.cpp
     ParserTests.cpp
     ProcessTests.cpp
     TextTests.cpp
+    TranscriptTests.cpp
     UniqueHandleTests.cpp
 )
 gittools_configure_target(gittools_tests)

@@ -169,17 +169,11 @@ bool OpenWithEditor(const std::wstring& path, int line) {
 
     std::wstring args = EditorCache().args;
 
-    if (const size_t slot = args.find(L"%L"); slot != std::wstring::npos) {
-        args.replace(slot, 2, line > 0 ? std::to_wstring(line) : std::wstring());
-    } else if (line > 0 && IsNotepadPlusPlus(editor)) {
+    if (!ReplaceAll(args, L"%L", line > 0 ? std::to_wstring(line) : std::wstring()) &&
+        line > 0 && IsNotepadPlusPlus(editor)) {
         AppendArg(args, L"-n" + std::to_wstring(line));
     }
-
-    if (const size_t slot = args.find(L"%1"); slot != std::wstring::npos) {
-        args.replace(slot, 2, Quoted(path));
-    } else {
-        AppendArg(args, Quoted(path));
-    }
+    if (!ReplaceAll(args, L"%1", Quoted(path))) AppendArg(args, Quoted(path));
     return Launch(editor, args);
 }
 

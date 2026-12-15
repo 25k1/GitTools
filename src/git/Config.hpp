@@ -1,5 +1,6 @@
 #pragma once
 
+#include "git/GitError.hpp"
 #include "git/Process.hpp"
 
 #include <algorithm>
@@ -39,7 +40,8 @@ bool ConfigSetInt(const std::wstring& key, int value);
 
 std::wstring GlobalConfigGet(const std::wstring& key);
 
-ProcessResult GlobalConfigSet(const std::wstring& key, const std::wstring& value);
+[[nodiscard]] GitResult<> GlobalConfigSet(const std::wstring& key,
+                                          const std::wstring& value);
 
 bool GlobalConfigUnset(const std::wstring& key);
 

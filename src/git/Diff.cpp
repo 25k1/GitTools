@@ -92,7 +92,12 @@ std::wstring WithoutPrefix(std::wstring_view token) {
     return path;
 }
 
-void SplitPaths(std::wstring_view rest, std::wstring& oldPath, std::wstring& newPath) {
+struct PathPair {
+    std::wstring oldPath;
+    std::wstring newPath;
+};
+
+PathPair SplitPaths(std::wstring_view rest) {
     size_t split = rest.npos;
     if (rest.starts_with(L'"')) {
         split = QuotedEnd(rest);
@@ -106,11 +111,10 @@ void SplitPaths(std::wstring_view rest, std::wstring& oldPath, std::wstring& new
         split = rest.rfind(L" b/");
     }
     if (split == rest.npos || split >= rest.size()) {
-        oldPath = newPath = WithoutPrefix(rest);
-        return;
+        std::wstring path = WithoutPrefix(rest);
+        return {path, path};
     }
-    oldPath = WithoutPrefix(rest.substr(0, split));
-    newPath = WithoutPrefix(rest.substr(split + 1));
+    return {WithoutPrefix(rest.substr(0, split)), WithoutPrefix(rest.substr(split + 1))};
 }
 
 void SetKind(FileChange& fc, wchar_t kindChar) {
@@ -121,12 +125,12 @@ void SetKind(FileChange& fc, wchar_t kindChar) {
 FileChange StartFile(std::wstring_view header) {
     FileChange fc;
     SetKind(fc, L'M');
-    fc.insertions = 0;
-    fc.deletions  = 0;
+    fc.insertions = LineCount::Of(0);
+    fc.deletions  = LineCount::Of(0);
     if (header.starts_with(kGitHeader)) {
-        std::wstring oldPath;
-        SplitPaths(header.substr(kGitHeader.size()), oldPath, fc.path);
-        if (oldPath != fc.path) fc.oldPath = std::move(oldPath);
+        PathPair paths = SplitPaths(header.substr(kGitHeader.size()));
+        fc.path        = std::move(paths.newPath);
+        if (paths.oldPath != fc.path) fc.oldPath = std::move(paths.oldPath);
     } else {
         fc.path = UnquotePath(header.substr(CombinedHeaderSize(header)));
     }
@@ -160,8 +164,8 @@ void NoteHeaderLine(FileChange& fc, std::wstring_view line) {
         SetKind(fc, L'D');
     } else if (line.starts_with(L"Binary files ") ||
                line.starts_with(L"GIT binary patch")) {
-        fc.insertions = -2;
-        fc.deletions  = -2;
+        fc.insertions = LineCount::Binary();
+        fc.deletions  = LineCount::Binary();
     }
 }
 
@@ -176,9 +180,9 @@ void NoteLine(FileChange& fc, std::wstring_view line, size_t& width) {
     }
     const std::wstring_view marks = line.substr(0, width);
     if (marks.find(L'+') != marks.npos) {
-        ++fc.insertions;
+        if (fc.insertions.Known()) ++fc.insertions.value;
     } else if (marks.find(L'-') != marks.npos) {
-        ++fc.deletions;
+        if (fc.deletions.Known()) ++fc.deletions.value;
     }
 }
 
@@ -236,9 +240,9 @@ int MatchLine(const std::vector<std::wstring>& lines, const std::wstring& needle
 }
 
 int LeadingNumber(std::wstring_view s) {
-    long long value = 0;
-    ParseDigits(s.substr(0, s.find_first_not_of(L"0123456789")), value);
-    return static_cast<int>(std::min<long long>(value, INT_MAX));
+    const std::optional<std::uint64_t> value = ParseUnsigned(
+        s.substr(0, s.find_first_not_of(L"0123456789")));
+    return static_cast<int>(std::min<std::uint64_t>(value.value_or(0), INT_MAX));
 }
 
 bool IsDiffBodyLine(std::wstring_view line, bool includeRemoved) {

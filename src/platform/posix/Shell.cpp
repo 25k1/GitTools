@@ -106,16 +106,6 @@ bool AppendLineArgs(std::vector<std::wstring>& args, const std::wstring& editor,
     return true;
 }
 
-bool ReplaceAll(std::wstring& text, std::wstring_view from, const std::wstring& to) {
-    bool replaced = false;
-    for (size_t pos = text.find(from); pos != std::wstring::npos;
-         pos        = text.find(from, pos + to.size())) {
-        text.replace(pos, from.size(), to);
-        replaced = true;
-    }
-    return replaced;
-}
-
 }
 
 std::wstring RepoFilePath(const std::wstring& repoRoot,

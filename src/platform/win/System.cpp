@@ -99,14 +99,15 @@ std::wstring LastSystemError() {
     return FormatLastError(GetLastError());
 }
 
-bool ReadStandardInput(std::string& bytes) {
+std::optional<std::string> ReadStandardInput() {
     HANDLE in   = GetStdHandle(STD_INPUT_HANDLE);
     DWORD  mode = 0;
     if (in == nullptr || in == INVALID_HANDLE_VALUE || GetConsoleMode(in, &mode)) {
-        return false;
+        return std::nullopt;
     }
+    std::string bytes;
     ReadAll(in, [&](std::string_view chunk) { bytes.append(chunk); });
-    return true;
+    return bytes;
 }
 
 std::string ReadFileBytes(const std::wstring& path) {

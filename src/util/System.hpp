@@ -1,5 +1,6 @@
 #pragma once
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,7 +23,7 @@ bool SpawnDetachedProcess(const std::wstring& cwd, const std::wstring& executabl
 
 std::wstring LastSystemError();
 
-bool ReadStandardInput(std::string& bytes);
+std::optional<std::string> ReadStandardInput();
 
 std::string ReadFileBytes(const std::wstring& path);
 

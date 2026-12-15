@@ -3,13 +3,25 @@
 #include "git/Compression.hpp"
 #include "git/Types.hpp"
 
+#include <array>
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
 #include <vector>
 
 namespace git_tools {
+
+inline constexpr std::array<std::wstring_view, 6> kCommitFields = {
+    L"%H", L"%h", L"%an", L"%ae", L"%ad", L"%s",
+};
+
+inline constexpr char kFieldSeparator = '\x1f';
+
+[[nodiscard]] std::optional<uint32_t> PackCommitDate(std::string_view text);
+
+std::wstring FormatCommitDate(uint32_t packed);
 
 class CommitStore {
 public:
@@ -69,7 +81,7 @@ private:
         std::string text;
     };
 
-    static bool Parse(std::string_view record, Parsed& out);
+    static std::optional<Parsed> Parse(std::string_view record);
 
     void                    AddRow(Page& page, const Parsed& p);
     void                    Seal(size_t index);

@@ -48,21 +48,22 @@ std::wstring GitFailure(const std::wstring& what, const ProcessResult& r) {
            Utf8ToWide(TrimRight(r.stderrText));
 }
 
-RepoContext OpenRepo() {
+GitResult<> Checked(const std::wstring& what, const ProcessResult& r) {
+    if (r.ok()) return {};
+    return std::unexpected(GitError{GitFailure(what, r)});
+}
+
+GitResult<RepoContext> OpenRepo() {
     RepoContext repo;
     repo.cwd = CurrentDirectory();
 
     const ProcessResult r = RunGit(
         {L"rev-parse", L"--absolute-git-dir", L"--show-toplevel"}, repo.cwd);
-    if (!r.started) {
-        repo.errorMessage = GitFailure(L"git rev-parse", r);
-        return repo;
-    }
+    if (!r.started) return std::unexpected(GitError{GitFailure(L"git rev-parse", r)});
     RepoPaths paths = ParseRepoPaths(r.stdoutText);
     if (paths.gitDir.empty()) {
-        repo.errorMessage = L"Not inside a git repository:\n\n" +
-                            Utf8ToWide(TrimRight(r.stderrText));
-        return repo;
+        return std::unexpected(GitError{L"Not inside a git repository:\n\n" +
+                                        Utf8ToWide(TrimRight(r.stderrText))});
     }
     repo.workTree = std::move(paths.workTree);
     repo.root     = repo.workTree.empty() ? std::move(paths.gitDir) : repo.workTree;
@@ -71,13 +72,12 @@ RepoContext OpenRepo() {
 
 namespace {
 
-constexpr wchar_t kDiffMerges[]  = L"--diff-merges=first-parent";
-constexpr wchar_t kLogFormat[]   = L"--pretty=format:%H%x1f%h%x1f%an%x1f%ae%x1f%ad%x1f%s";
-constexpr wchar_t kLogDate[]     = L"--date=format:%Y-%m-%d %H:%M:%S";
-constexpr size_t  kResidentPages = 8;
-constexpr wchar_t kStatFormat[]  = L"--format=%x01";
-constexpr char    kStatMarker    = '\x01';
-constexpr size_t  kStatWaitRows  = 100;
+constexpr wchar_t                   kDiffMerges[]  = L"--diff-merges=first-parent";
+constexpr wchar_t                   kLogDate[]     = L"--date=format:%Y-%m-%d %H:%M:%S";
+constexpr size_t                    kResidentPages = 8;
+constexpr wchar_t                   kStatFormat[]  = L"--format=%x01";
+constexpr char                      kStatMarker    = '\x01';
+constexpr size_t                    kStatWaitRows  = 100;
 constexpr std::chrono::milliseconds kStatWaitTimeout{1000};
 
 constexpr std::wstring_view kFormatFlags[]  = {L"--oneline", L"--pretty"};
@@ -87,6 +87,16 @@ constexpr std::wstring_view kDisplayFlags[] = {
     L"--use-mailmap",   L"--no-use-mailmap",
 };
 constexpr std::wstring_view kDisplayPrefix[] = {L"--date=", L"--encoding="};
+
+constexpr std::array<std::wstring_view, 5> kBranchFields = {
+    L"%(HEAD)", L"%(refname)", L"%(refname:short)", L"%(upstream:short)", L"%(subject)",
+};
+
+const std::wstring& LogFormat() {
+    static const std::wstring format = L"--pretty=format:" +
+                                       JoinFormat(kCommitFields, L"%x1f");
+    return format;
+}
 
 std::wstring CurrentBranchLabel(const std::wstring& cwd) {
     std::wstring branch = GitOutput({L"symbolic-ref", L"--short", L"-q", L"HEAD"}, cwd);
@@ -132,15 +142,9 @@ std::vector<std::wstring> DisplayArgs(const std::vector<std::wstring>& args) {
 
 RecordStream::RecordStream(Sink sink) : sink_(std::move(sink)) {}
 
-RecordStream::~RecordStream() {
-    Locked([this] { stop_ = true; });
-    canceller_.Cancel();
-    cv_.notify_all();
-    if (worker_.joinable()) worker_.join();
-}
-
 void RecordStream::Start(std::vector<std::wstring> args, std::wstring cwd) {
-    worker_ = std::thread(&RecordStream::Run, this, std::move(args), std::move(cwd));
+    worker_.Start(
+        [this, args = std::move(args), cwd = std::move(cwd)] { Run(args, cwd); });
 }
 
 void RecordStream::Post() {
@@ -150,7 +154,7 @@ void RecordStream::Post() {
 }
 
 void RecordStream::Notify(std::function<void()> onRecords) {
-    std::lock_guard lock(mu_);
+    std::lock_guard lock(worker_.mutex);
     notify_ = std::move(onRecords);
     Post();
 }
@@ -161,23 +165,23 @@ void RecordStream::Request(size_t count) {
         wanted_ = count;
         return true;
     });
-    if (raised) cv_.notify_all();
+    if (raised) worker_.wake.notify_all();
 }
 
 bool RecordStream::Reached(size_t count) const {
-    return stop_ || finished_ || sink_.count() >= count;
+    return worker_.stopping || finished_ || sink_.count() >= count;
 }
 
 void RecordStream::WaitFor(size_t count) {
     Request(count);
-    std::unique_lock lock(mu_);
-    cv_.wait(lock, [&] { return Reached(count); });
+    std::unique_lock lock(worker_.mutex);
+    worker_.wake.wait(lock, [&] { return Reached(count); });
 }
 
 void RecordStream::WaitFor(size_t count, std::chrono::milliseconds timeout) {
     Request(count);
-    std::unique_lock lock(mu_);
-    cv_.wait_for(lock, timeout, [&] { return Reached(count); });
+    std::unique_lock lock(worker_.mutex);
+    worker_.wake.wait_for(lock, timeout, [&] { return Reached(count); });
 }
 
 size_t RecordStream::Acknowledge() {
@@ -188,18 +192,18 @@ size_t RecordStream::Acknowledge() {
     });
 }
 
-void RecordStream::Run(std::vector<std::wstring> args, std::wstring cwd) {
-    const ProcessResult r = RunGit(args, cwd, StdioMode::Capture, &canceller_,
+void RecordStream::Run(const std::vector<std::wstring>& args, const std::wstring& cwd) {
+    const ProcessResult r = RunGit(args, cwd, StdioMode::Capture, &worker_.canceller,
                                    [this](std::string_view bytes) { Consume(bytes); });
     {
-        std::lock_guard lock(mu_);
-        if (stop_) return;
+        std::lock_guard lock(worker_.mutex);
+        if (worker_.stopping) return;
         if (!pending_.empty()) sink_.append(pending_);
         if (sink_.finish) sink_.finish(r);
         finished_ = true;
         Post();
     }
-    cv_.notify_all();
+    worker_.wake.notify_all();
     std::string().swap(pending_);
 }
 
@@ -207,8 +211,8 @@ void RecordStream::Consume(std::string_view bytes) {
     pending_.append(bytes);
     const std::string_view buffered = pending_;
 
-    std::unique_lock lock(mu_);
-    if (stop_) return;
+    std::unique_lock lock(worker_.mutex);
+    if (worker_.stopping) return;
     const size_t before = sink_.count();
     size_t       start  = 0;
     for (size_t end = buffered.find(sink_.delimiter); end != buffered.npos;
@@ -219,18 +223,19 @@ void RecordStream::Consume(std::string_view bytes) {
     pending_.erase(0, start);
 
     if (sink_.count() != before) {
-        cv_.notify_all();
+        worker_.wake.notify_all();
         Post();
     }
-    cv_.wait(lock, [this] { return stop_ || sink_.count() < wanted_; });
+    worker_.wake.wait(lock,
+                      [this] { return worker_.stopping || sink_.count() < wanted_; });
 }
 
 CommitLoader::CommitLoader(const std::vector<std::wstring>& logArgs,
                            const std::wstring&              cwd)
     : cwd_(cwd),
-      restoreArgs_(
-          Concat({L"log", L"--no-walk=unsorted", L"--stdin", L"-z", kLogFormat, kLogDate},
-                 DisplayArgs(logArgs))),
+      restoreArgs_(Concat(
+          {L"log", L"--no-walk=unsorted", L"--stdin", L"-z", LogFormat(), kLogDate},
+          DisplayArgs(logArgs))),
       stream_({.delimiter = '\0', .append = [this](std::string_view record) {
                    store_.Append(record);
                }, .count = [this] {
@@ -238,8 +243,8 @@ CommitLoader::CommitLoader(const std::vector<std::wstring>& logArgs,
                }, .finish = [this](const ProcessResult& r) {
                    error_ = GitFailure(L"git log", r);
                }}) {
-    stream_.Start(Concat({L"log", L"-z", kLogFormat, kLogDate}, StripFormatArgs(logArgs)),
-                  cwd);
+    stream_.Start(
+        Concat({L"log", L"-z", LogFormat(), kLogDate}, StripFormatArgs(logArgs)), cwd);
 }
 
 std::wstring CommitLoader::ErrorMessage() {
@@ -281,15 +286,17 @@ void CommitLoader::Restore(size_t i) {
     });
 }
 
-CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
-                                const std::wstring& cwd, size_t first) {
-    CommitListResult result;
-    result.loader = std::make_unique<CommitLoader>(logArgs, cwd);
-    result.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
-    result.loader->WaitFor(first);
-    result.count        = result.loader->AcknowledgeCount();
-    result.errorMessage = result.loader->ErrorMessage();
-    return result;
+GitResult<CommitList> StartCommitLog(const std::vector<std::wstring>& logArgs,
+                                     const std::wstring& cwd, size_t first) {
+    CommitList list;
+    list.loader = std::make_unique<CommitLoader>(logArgs, cwd);
+    list.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
+    list.loader->WaitFor(first);
+    list.count = list.loader->AcknowledgeCount();
+    if (std::wstring error = list.loader->ErrorMessage(); !error.empty()) {
+        return std::unexpected(GitError{std::move(error)});
+    }
+    return list;
 }
 
 CommitStatsLoader::CommitStatsLoader(const std::vector<std::wstring>& logArgs,
@@ -344,97 +351,83 @@ std::vector<std::wstring> WithDateRange(std::vector<std::wstring> logArgs,
     return logArgs;
 }
 
-std::expected<std::wstring, std::wstring> LoadFilesDiff(
-    const std::wstring& sha, const std::vector<std::wstring>& paths,
-    const std::wstring& cwd) {
+GitResult<std::wstring> LoadFilesDiff(const std::wstring&              sha,
+                                      const std::vector<std::wstring>& paths,
+                                      const std::wstring&              cwd) {
     if (paths.empty()) return std::wstring();
-    ProcessResult r = RunGit(Concat({L"--literal-pathspecs", L"show", L"--format=",
-                                     L"--no-color", kDiffMerges, sha, L"--"},
-                                    paths),
-                             cwd);
-    if (!r.ok()) return std::unexpected(GitFailure(L"git show", r));
-    return Utf8ToWide(r.stdoutText);
+    const ProcessResult r = RunGit(Concat({L"--literal-pathspecs", L"show", L"--format=",
+                                           L"--no-color", kDiffMerges, sha, L"--"},
+                                          paths),
+                                   cwd);
+    return Checked(L"git show", r).transform([&] { return Utf8ToWide(r.stdoutText); });
 }
 
-BranchListResult LoadBranchList(const std::wstring& cwd) {
-    BranchListResult result;
-    ProcessResult    r = RunGit(
-        {
-            L"for-each-ref",
-            L"--format=%(HEAD)\x1f%(refname)\x1f%(refname:short)\x1f"
-            L"%(upstream:short)\x1f%(subject)",
-            L"refs/heads",
-            L"refs/remotes",
-        },
+GitResult<std::vector<Branch>> LoadBranchList(const std::wstring& cwd) {
+    std::vector<Branch> branches;
+    ProcessResult       r = RunGit(
+        {L"for-each-ref", L"--format=" + JoinFormat(kBranchFields, L"%1f"), L"refs/heads",
+               L"refs/remotes"},
         cwd);
-    result.errorMessage = GitFailure(L"git for-each-ref", r);
-    if (!result.errorMessage.empty()) return result;
+    if (auto checked = Checked(L"git for-each-ref", r); !checked) {
+        return std::unexpected(std::move(checked.error()));
+    }
     ForEachLine(Utf8ToWide(r.stdoutText), [&](std::wstring_view line) {
-        std::vector<std::wstring> fields = Split(line, L'\x1f');
-        if (fields.size() != 5) return;
+        const auto fields = SplitFields<kBranchFields.size()>(
+            line, static_cast<wchar_t>(kFieldSeparator));
+        if (!fields) return;
+        const auto& [head, ref, name, upstream, subject] = *fields;
         Branch b;
-        b.isCurrent = fields[0].starts_with(L'*');
-        b.isRemote  = fields[1].starts_with(L"refs/remotes/");
-        b.name      = std::move(fields[2]);
-        b.upstream  = std::move(fields[3]);
-        b.subject   = std::move(fields[4]);
+        b.isCurrent = head.starts_with(L'*');
+        b.isRemote  = ref.starts_with(L"refs/remotes/");
+        b.name      = name;
+        b.upstream  = upstream;
+        b.subject   = subject;
         if (b.name != L"HEAD" && !b.name.ends_with(L"/HEAD")) {
-            result.branches.push_back(std::move(b));
+            branches.push_back(std::move(b));
         }
     });
-    return result;
+    return branches;
 }
 
-ProcessResult CheckoutBranch(const std::wstring& name, const std::wstring& cwd) {
-    return RunGit({L"checkout", name}, cwd);
+GitResult<> CheckoutBranch(const std::wstring& name, const std::wstring& cwd) {
+    return Checked(L"git checkout " + name, RunGit({L"checkout", name}, cwd));
 }
 
-CommitDetails LoadCommitDetails(const std::wstring& sha, const std::wstring& cwd,
-                                ProcessCanceller* cancel) {
-    CommitDetails details;
-    details.sha = sha;
-
+GitResult<CommitDetails> LoadCommitDetails(const std::wstring& sha,
+                                           const std::wstring& cwd,
+                                           ProcessCanceller*   cancel) {
     const ProcessResult r = RunGit(
         {L"show", L"-z", L"--format=%B%x00", kDiffMerges, L"--raw", L"--numstat", sha},
         cwd, StdioMode::Capture, cancel);
-    if (!r.ok()) return details;
-    details     = ParseCommitDetails(r.stdoutText);
-    details.sha = sha;
-    return details;
+    return Checked(L"git show", r).transform([&] {
+        CommitDetails details = ParseCommitDetails(r.stdoutText);
+        details.sha           = sha;
+        return details;
+    });
 }
 
 CommitDetailsLoader::CommitDetailsLoader(std::wstring cwd, Done done)
     : cwd_(std::move(cwd)), done_(std::move(done)) {
-    worker_ = std::thread(&CommitDetailsLoader::Run, this);
-}
-
-CommitDetailsLoader::~CommitDetailsLoader() {
-    Stop();
+    worker_.Start([this] { Run(); });
 }
 
 void CommitDetailsLoader::Invalidate() {
-    std::lock_guard lock(mu_);
+    std::lock_guard lock(worker_.mutex);
     ++token_;
-    canceller_.Cancel();
+    worker_.canceller.Cancel();
 }
 
 void CommitDetailsLoader::Load(const std::wstring& sha) {
     {
-        std::lock_guard lock(mu_);
+        std::lock_guard lock(worker_.mutex);
         pendingTok_ = token_.load();
         pendingSha_ = sha;
     }
-    cv_.notify_one();
+    worker_.wake.notify_one();
 }
 
 void CommitDetailsLoader::Stop() {
-    {
-        std::lock_guard lock(mu_);
-        stop_ = true;
-    }
-    canceller_.Cancel();
-    cv_.notify_all();
-    if (worker_.joinable()) worker_.join();
+    worker_.Stop();
 }
 
 void CommitDetailsLoader::Run() {
@@ -442,19 +435,21 @@ void CommitDetailsLoader::Run() {
         int          token;
         std::wstring sha;
         {
-            std::unique_lock lock(mu_);
-            cv_.wait(lock, [this] { return stop_ || pendingTok_ >= 0; });
-            if (stop_) return;
+            std::unique_lock lock(worker_.mutex);
+            worker_.wake.wait(lock,
+                              [this] { return worker_.stopping || pendingTok_ >= 0; });
+            if (worker_.stopping) return;
             token = std::exchange(pendingTok_, -1);
             if (token != token_.load()) continue;
             sha = pendingSha_;
-            canceller_.Reset();
+            worker_.canceller.Reset();
         }
 
         auto details = std::make_shared<CommitDetails>(
-            LoadCommitDetails(sha, cwd_, &canceller_));
-        std::lock_guard lock(mu_);
-        if (stop_) return;
+            LoadCommitDetails(sha, cwd_, &worker_.canceller)
+                .value_or(CommitDetails{.sha = sha, .message = {}, .changes = {}}));
+        std::lock_guard lock(worker_.mutex);
+        if (worker_.stopping) return;
         done_(token, std::move(details));
     }
 }

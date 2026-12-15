@@ -40,11 +40,11 @@ int ShowDiffFromFile(const std::wstring& path) {
     RemoveFile(path);
     if (bytes.empty()) return 0;
     return RunGui([&] {
-        const RepoContext repo = OpenRepo();
-        DiffListParams    p;
-        p.origin   = repo.ok() ? repo.root : std::wstring();
+        const GitResult<RepoContext> repo = OpenRepo();
+        DiffListParams               p;
+        p.origin   = repo ? repo->root : std::wstring();
         p.diffText = Utf8ToWide(bytes);
-        p.workTree = repo.ok() ? repo.workTree : CurrentDirectory();
+        p.workTree = repo ? repo->workTree : CurrentDirectory();
         ShowDiffList(std::move(p));
         return 0;
     });
@@ -57,12 +57,13 @@ int RunDiffView(int argc, wchar_t** argv) {
         return argc >= 4 ? ShowDiffFromFile(argv[3]) : 1;
     }
 
-    std::string bytes;
-    if (!ReadStandardInput(bytes)) {
+    const std::optional<std::string> input = ReadStandardInput();
+    if (!input) {
         WriteErr(L"gittools diff-view shows a diff read from standard input, "
                  L"for example: git diff | gittools diff-view");
         return 1;
     }
+    const std::string& bytes = *input;
     if (bytes.find_first_not_of(" \t\r\n") == std::string::npos) return 0;
 
     const std::wstring path = WriteTempFile(bytes);

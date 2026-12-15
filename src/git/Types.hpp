@@ -1,5 +1,6 @@
 #pragma once
 
+#include <cstdint>
 #include <string>
 #include <vector>
 
@@ -40,13 +41,27 @@ inline bool HasOldPath(FileChangeKind kind) {
     return kind == FileChangeKind::Renamed || kind == FileChangeKind::Copied;
 }
 
+struct LineCount {
+    enum class State : std::uint8_t { Unknown, Known, Binary };
+
+    State state = State::Unknown;
+    int   value = 0;
+
+    static constexpr LineCount Of(int count) { return {State::Known, count}; }
+    static constexpr LineCount Binary() { return {State::Binary, 0}; }
+
+    constexpr bool Known() const { return state == State::Known; }
+    constexpr bool IsBinary() const { return state == State::Binary; }
+    bool           operator==(const LineCount&) const = default;
+};
+
 struct FileChange {
     FileChangeKind kind     = FileChangeKind::Other;
     wchar_t        kindChar = L'?';
     std::wstring   path;
     std::wstring   oldPath;
-    int            insertions = -1;
-    int            deletions  = -1;
+    LineCount      insertions;
+    LineCount      deletions;
 };
 
 struct CommitDetails {
