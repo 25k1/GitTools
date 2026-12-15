@@ -81,6 +81,11 @@ public:
         SetErrorExitCode(code);
         return false;
     }
+
+    int OnExit() override {
+        wxTheClipboard->Flush();
+        return wxApp::OnExit();
+    }
 };
 
 int RunGui(std::function<int()> start) {
