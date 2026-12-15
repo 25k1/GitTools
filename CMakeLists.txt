@@ -586,6 +586,8 @@ add_executable(gittools
     src/ui/DiffListWindow.cpp
     src/ui/DiffWindow.cpp
     src/ui/FindDialog.cpp
+    src/ui/FormDialog.cpp
+    src/ui/ListView.cpp
     src/ui/LogWindow.cpp
     src/ui/MenuFrame.cpp
     src/ui/OptionsDialog.cpp

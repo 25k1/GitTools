@@ -2,53 +2,47 @@
 
 #include "ui/FindDialog.hpp"
 
+#include "ui/FormDialog.hpp"
 #include "ui/Widgets.hpp"
 
-#include <wx/button.h>
 #include <wx/checkbox.h>
-#include <wx/dialog.h>
 #include <wx/sizer.h>
-#include <wx/stattext.h>
 #include <wx/textctrl.h>
 
 namespace git_tools {
 
+namespace {
+
+void Remember(bool& stored, bool value, const wchar_t* key) {
+    if (value == stored) return;
+    stored = value;
+    ConfigSetBool(key, value);
+}
+
+}
+
 bool ShowFindDialog(wxWindow* owner, FindParams& params) {
-    wxDialog dialog(owner, wxID_ANY, L"Find");
-
-    auto* label      = new wxStaticText(&dialog, wxID_ANY, L"Find &what:");
-    auto* what       = new wxTextCtrl(&dialog, wxID_ANY, params.what);
-    auto* matchCase  = CreateCheckBox(&dialog, L"Match &case", params.matchCase);
-    auto* wrapAround = CreateCheckBox(&dialog, L"Wrap &around", params.wrapAround);
-
-    const int gap = dialog.FromDIP(8);
+    FormDialog dialog(owner, L"Find");
+    auto*      what       = dialog.AddLabeled(L"Find &what:", [&](wxWindow* parent) {
+        return new wxTextCtrl(parent, wxID_ANY, params.what);
+    });
+    auto*      matchCase  = CreateCheckBox(&dialog, L"Match &case", params.matchCase);
+    auto*      wrapAround = CreateCheckBox(&dialog, L"Wrap &around", params.wrapAround);
 
     auto* checks = new wxBoxSizer(wxHORIZONTAL);
-    checks->Add(matchCase, 0, wxRIGHT, gap);
+    checks->Add(matchCase, 0, wxRIGHT, dialog.Gap());
     checks->Add(wrapAround);
-
-    auto* sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(LabeledRow(label, what, gap), 0, wxEXPAND | wxALL, gap);
-    sizer->Add(checks, 0, wxLEFT | wxRIGHT | wxBOTTOM, gap);
+    dialog.Add(checks);
     what->SetMinSize(wxSize(dialog.FromDIP(320), -1));
-    FinishDialog(dialog, sizer, gap);
-
-    what->SetFocus();
     what->SelectAll();
 
-    if (dialog.ShowModal() != wxID_OK) return false;
+    if (!dialog.Run(what)) return false;
 
     std::wstring text = what->GetValue().ToStdWstring();
     if (text.empty()) return false;
     params.what = std::move(text);
-    if (const bool match = matchCase->GetValue(); match != params.matchCase) {
-        params.matchCase = match;
-        ConfigSetBool(kMatchCaseKey, match);
-    }
-    if (const bool wrap = wrapAround->GetValue(); wrap != params.wrapAround) {
-        params.wrapAround = wrap;
-        ConfigSetBool(kWrapAroundKey, wrap);
-    }
+    Remember(params.matchCase, matchCase->GetValue(), kMatchCaseKey);
+    Remember(params.wrapAround, wrapAround->GetValue(), kWrapAroundKey);
     return true;
 }
 

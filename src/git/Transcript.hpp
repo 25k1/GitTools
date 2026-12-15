@@ -13,7 +13,17 @@ struct TranscriptChunk {
     bool         reset = false;
 };
 
-void SetTranscriptListener(std::function<void()> listener);
+class TranscriptListener {
+public:
+    explicit TranscriptListener(std::function<void()> notify);
+    ~TranscriptListener();
+
+    TranscriptListener(const TranscriptListener&)            = delete;
+    TranscriptListener& operator=(const TranscriptListener&) = delete;
+
+private:
+    unsigned long long id_;
+};
 
 void NoteGitStart(const std::vector<std::wstring>& args);
 

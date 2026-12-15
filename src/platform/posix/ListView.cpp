@@ -47,11 +47,7 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
     model_ = new Model(*this);
     AssociateModel(model_);
     model_->DecRef();
-
-    for (const ColumnDef& def : columns_->columns) {
-        widths_.push_back(FromDIP(def.width));
-    }
-    ApplyColumnLayout();
+    Register();
 
     Bind(wxEVT_DATAVIEW_SELECTION_CHANGED, [this](wxDataViewEvent& event) {
         event.Skip();
@@ -62,10 +58,9 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
         if (activated_) activated_();
     });
     Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, [this](wxDataViewEvent& event) {
-        if (!contextMenu_ || !event.GetItem().IsOk()) return;
-        wxPoint at = event.GetPosition();
-        if (at == wxDefaultPosition && !AnchorAtSelection(at)) return;
-        contextMenu_(at);
+        if (!event.GetItem().IsOk()) return;
+        const wxPoint at = event.GetPosition();
+        OpenContextMenu(at == wxDefaultPosition ? AnchorAtSelection() : at);
     });
     Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
         const bool menuKey = IsKey(event, WXK_MENU) || IsKey(event, WXK_F10, wxMOD_SHIFT);
@@ -73,8 +68,7 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
             event.Skip();
             return;
         }
-        wxPoint at;
-        if (AnchorAtSelection(at)) contextMenu_(at);
+        OpenContextMenu(AnchorAtSelection());
     });
 }
 
@@ -142,17 +136,16 @@ void VirtualList::SelectAllRows() {
     SelectAll();
 }
 
-bool VirtualList::AnchorAtSelection(wxPoint& at) {
+std::optional<wxPoint> VirtualList::AnchorAtSelection() {
     const long row = SelectedRow();
-    if (row < 0) return false;
+    if (row < 0) return std::nullopt;
     const wxDataViewItem item = model_->GetItem(static_cast<unsigned>(row));
     wxRect               rect = GetItemRect(item);
     if (rect.IsEmpty()) {
         EnsureVisible(item);
         rect = GetItemRect(item);
     }
-    at = rect.IsEmpty() ? wxPoint(0, 0) : rect.GetBottomLeft();
-    return true;
+    return rect.IsEmpty() ? wxPoint(0, 0) : rect.GetBottomLeft();
 }
 
 void VirtualList::NoteRowShown(unsigned row) {

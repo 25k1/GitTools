@@ -20,18 +20,16 @@ bool& DebugOutputFlag() {
 
 }
 
-ToolFrame::ToolFrame(const std::wstring& title, const wxSize& size)
-    : MenuFrame(nullptr, title, size) {
+ToolFrame::ToolFrame(const std::wstring& title, const wxSize& size,
+                     const wchar_t* placementKey)
+    : MenuFrame(nullptr, title, size, placementKey),
+      transcript_([this] { CallAfter([this] { RefreshTranscript(); }); }) {
     panel_ = new wxPanel(this);
     sizer_ = new wxBoxSizer(wxVERTICAL);
     CreateStatusBar();
-
-    SetTranscriptListener([this] { CallAfter([this] { RefreshTranscript(); }); });
 }
 
-ToolFrame::~ToolFrame() {
-    SetTranscriptListener(nullptr);
-}
+ToolFrame::~ToolFrame() = default;
 
 wxStaticText* ToolFrame::AddLabel(const wchar_t* text) {
     auto* label = new wxStaticText(panel_, wxID_ANY, text);
@@ -50,7 +48,6 @@ void ToolFrame::FinishLayout(wxWindow* absorber, int outputShare) {
     sizer_->AddSpacer(FromDIP(4));
     panel_->SetSizer(sizer_);
 
-    BuildMenus();
     absorber_     = absorber;
     absorberBase_ = sizer_->GetItem(absorber)->GetProportion();
     outputShare_  = outputShare;
@@ -58,16 +55,11 @@ void ToolFrame::FinishLayout(wxWindow* absorber, int outputShare) {
     RefreshTranscript();
 }
 
-std::vector<MenuSection> ToolFrame::Menus() {
+MenuEntries ToolFrame::WindowEntries() {
     return {
-        {L"&File",
-         {
-             {L"&Debug output", [this] { ToggleDebugOutput(); }, true, true,
-              DebugOutputFlag()},
-             OptionsEntry(),
-             kMenuSeparator,
-             CloseEntry(L"E&xit"),
-         }}
+        {L"&Debug output", [this] { ToggleDebugOutput(); }, true, true,
+         DebugOutputFlag()},
+        OptionsEntry(),
     };
 }
 

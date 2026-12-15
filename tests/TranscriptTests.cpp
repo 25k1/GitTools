@@ -20,3 +20,19 @@ TEST_CASE("git runs are appended to the transcript and set its status") {
     RunGit({L"no-such-command-for-gittools-tests"});
     CHECK(TranscriptStatus() == L"git no-such-command-for-gittools-tests - failed");
 }
+
+TEST_CASE("every transcript listener is notified until it is destroyed") {
+    int first  = 0;
+    int second = 0;
+    {
+        TranscriptListener a([&first] { ++first; });
+        {
+            TranscriptListener b([&second] { ++second; });
+            RecordGitCancelled({L"status"});
+        }
+        RecordGitCancelled({L"status"});
+    }
+    RecordGitCancelled({L"status"});
+    CHECK(first == 2);
+    CHECK(second == 1);
+}

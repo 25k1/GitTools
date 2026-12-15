@@ -27,8 +27,6 @@ public:
     const std::vector<FileChange>& Changes() const { return changes_; }
     void                           SetChanges(std::vector<FileChange> changes);
 
-    void WhenReload(std::function<void()> fn);
-
     MenuEntries FileEntries();
     MenuEntries EditEntries();
 
@@ -38,8 +36,9 @@ private:
     std::wstring        SelectedFilePath() const;
 
     void OpenDiff();
+    void RevealSelectedFile();
+    void EditSelectedFile();
     void CopyPaths(bool full);
-    void OnKey(wxKeyEvent& event);
     void ShowContextMenu(const wxPoint& at);
 
     std::wstring            workTree_;

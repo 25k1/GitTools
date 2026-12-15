@@ -2,12 +2,12 @@
 
 #include "ui/App.hpp"
 #include "ui/Columns.hpp"
+#include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/Widgets.hpp"
 
 #include <wx/button.h>
 #include <wx/choice.h>
-#include <wx/dialog.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 
@@ -36,18 +36,19 @@ constexpr MoveCommand kMoves[] = {
     {Shift::Bottom, L"Move to &bottom", WXK_END },
 };
 
-class ColumnsDialog : public wxDialog {
+class ColumnsDialog : public FormDialog {
 public:
     ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts);
 
     std::vector<ColumnLayout> Layouts();
+    [[nodiscard]] bool        Run() { return FormDialog::Run(list_); }
 
 private:
     void ShowSet(size_t index);
     void CaptureChecks();
     void RefreshRows(size_t from, size_t to);
     void MoveSelected(Shift shift);
-    void OnOk(wxCommandEvent& event);
+    bool AllListsShowAColumn();
     void OnListShortcut(wxKeyEvent& event);
 
     std::span<const ColumnSet* const> sets_;
@@ -58,17 +59,17 @@ private:
 };
 
 ColumnsDialog::ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts)
-    : wxDialog(owner, wxID_ANY, L"Configure columns"),
+    : FormDialog(owner, L"Configure columns"),
       sets_(ColumnSets()),
       layouts_(std::move(layouts)) {
-    const int gap = FromDIP(8);
+    const int gap = Gap();
 
-    auto* choiceLabel = new wxStaticText(this, wxID_ANY, L"&List:");
-    choice_           = new wxChoice(this, wxID_ANY);
+    choice_ = AddLabeled(L"&List:",
+                         [](wxWindow* parent) { return new wxChoice(parent, wxID_ANY); });
     for (const ColumnSet* set : sets_) choice_->Append(set->title);
 
-    auto* listLabel = new wxStaticText(this, wxID_ANY, L"&Columns:");
-    list_           = new CheckList(this, FromDIP(wxSize(260, 220)));
+    Add(NewLabel(L"&Columns:"));
+    list_ = new CheckList(this, FromDIP(wxSize(260, 220)));
 
     auto* buttons = new wxBoxSizer(wxVERTICAL);
     for (const MoveCommand& move : kMoves) {
@@ -82,12 +83,7 @@ ColumnsDialog::ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts)
     auto* listRow = new wxBoxSizer(wxHORIZONTAL);
     listRow->Add(list_, 1, wxEXPAND);
     listRow->Add(buttons, 0, wxLEFT, gap);
-
-    auto* sizer = new wxBoxSizer(wxVERTICAL);
-    sizer->Add(LabeledRow(choiceLabel, choice_, gap), 0, wxEXPAND | wxALL, gap);
-    sizer->Add(listLabel, 0, wxLEFT | wxRIGHT, gap);
-    sizer->Add(listRow, 1, wxEXPAND | wxLEFT | wxRIGHT | wxTOP, gap);
-    FinishDialog(*this, sizer, gap);
+    Add(listRow, 1, true);
 
     choice_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
         const int index = choice_->GetSelection();
@@ -95,12 +91,11 @@ ColumnsDialog::ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts)
         CaptureChecks();
         ShowSet(static_cast<size_t>(index));
     });
-    Bind(wxEVT_BUTTON, &ColumnsDialog::OnOk, this, wxID_OK);
+    CheckBeforeOk([this] { return AllListsShowAColumn(); });
     Bind(wxEVT_CHAR_HOOK, &ColumnsDialog::OnListShortcut, this);
 
     choice_->SetSelection(0);
     ShowSet(0);
-    list_->SetFocus();
 }
 
 std::vector<ColumnLayout> ColumnsDialog::Layouts() {
@@ -163,7 +158,7 @@ void ColumnsDialog::MoveSelected(Shift shift) {
     list_->SelectOnly(static_cast<long>(to));
 }
 
-void ColumnsDialog::OnOk(wxCommandEvent& event) {
+bool ColumnsDialog::AllListsShowAColumn() {
     CaptureChecks();
     for (size_t i = 0; i < layouts_.size(); ++i) {
         if (AnyColumnShown(layouts_[i])) continue;
@@ -173,13 +168,13 @@ void ColumnsDialog::OnOk(wxCommandEvent& event) {
         choice_->SetSelection(static_cast<int>(i));
         ShowSet(i);
         list_->SetFocus();
-        return;
+        return false;
     }
-    event.Skip();
+    return true;
 }
 
 void ColumnsDialog::OnListShortcut(wxKeyEvent& event) {
-    if (HasFocusWithin(list_)) {
+    if (FocusWithin(list_)) {
         for (const MoveCommand& move : kMoves) {
             if (IsKey(event, move.key, wxMOD_CONTROL)) {
                 MoveSelected(move.shift);
@@ -194,7 +189,7 @@ void ColumnsDialog::OnListShortcut(wxKeyEvent& event) {
 
 bool ShowColumnsDialog(wxWindow* owner, std::vector<ColumnLayout>& layouts) {
     ColumnsDialog dialog(owner, layouts);
-    if (dialog.ShowModal() != wxID_OK) return false;
+    if (!dialog.Run()) return false;
     layouts = dialog.Layouts();
     return true;
 }

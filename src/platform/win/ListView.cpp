@@ -20,10 +20,7 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
                  wxLC_REPORT | wxLC_VIRTUAL | (multiple ? 0 : wxLC_SINGLE_SEL)),
       columns_(&columns),
       text_(std::move(text)) {
-    for (const ColumnDef& def : columns_->columns) {
-        widths_.push_back(FromDIP(def.width));
-    }
-    ApplyColumnLayout();
+    Register();
 
     Bind(wxEVT_LIST_ITEM_SELECTED, [this](wxListEvent& event) {
         event.Skip();
@@ -37,18 +34,16 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
         if (rowsNeeded_) rowsNeeded_(event.GetCacheTo());
     });
     Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent& event) {
-        if (!contextMenu_) return;
-        wxPoint at;
         if (event.GetPosition() == wxDefaultPosition) {
-            if (!AnchorAtSelection(at)) return;
-        } else {
-            at               = ScreenToClient(event.GetPosition());
-            int        flags = 0;
-            const long hit   = HitTest(at, flags);
-            if (hit < 0) return;
-            if (!IsSelected(hit)) SelectOnly(hit);
+            OpenContextMenu(AnchorAtSelection());
+            return;
         }
-        contextMenu_(at);
+        const wxPoint at    = ScreenToClient(event.GetPosition());
+        int           flags = 0;
+        const long    hit   = HitTest(at, flags);
+        if (hit < 0) return;
+        if (!IsSelected(hit)) SelectOnly(hit);
+        OpenContextMenu(at);
     });
 }
 
@@ -118,12 +113,11 @@ void VirtualList::SelectAllRows() {
     SetItemState(-1, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
 }
 
-bool VirtualList::AnchorAtSelection(wxPoint& at) {
+std::optional<wxPoint> VirtualList::AnchorAtSelection() {
     const long row = GetFirstSelected();
     wxRect     rect;
-    if (row < 0 || !GetItemRect(row, rect, wxLIST_RECT_LABEL)) return false;
-    at = rect.GetBottomLeft();
-    return true;
+    if (row < 0 || !GetItemRect(row, rect, wxLIST_RECT_LABEL)) return std::nullopt;
+    return rect.GetBottomLeft();
 }
 
 CheckList::CheckList(wxWindow* parent, const wxSize& size)

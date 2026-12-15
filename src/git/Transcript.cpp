@@ -11,11 +11,17 @@ namespace {
 constexpr size_t kMaxChars      = 200000;
 constexpr size_t kMaxEntryChars = 8000;
 
+struct Listener {
+    unsigned long long    id = 0;
+    std::function<void()> notify;
+};
+
 struct TranscriptState {
     std::wstring          text;
     std::wstring          status;
     unsigned long long    total = 0;
-    std::function<void()> listener;
+    std::vector<Listener> listeners;
+    unsigned long long    nextListener = 0;
 };
 
 Guarded<TranscriptState>& State() {
@@ -52,14 +58,23 @@ void Publish(const std::wstring& entry, const std::wstring& status) {
             s.text.erase(0, nl == std::wstring::npos ? cut : nl + 1);
         }
         s.status = status;
-        if (s.listener) s.listener();
+        for (const Listener& listener : s.listeners) listener.notify();
     });
 }
 
 }
 
-void SetTranscriptListener(std::function<void()> listener) {
-    Locked([&](TranscriptState& s) { s.listener = std::move(listener); });
+TranscriptListener::TranscriptListener(std::function<void()> notify)
+    : id_(Locked([&](TranscriptState& s) {
+          const unsigned long long id = ++s.nextListener;
+          s.listeners.push_back({id, std::move(notify)});
+          return id;
+      })) {}
+
+TranscriptListener::~TranscriptListener() {
+    Locked([this](TranscriptState& s) {
+        std::erase_if(s.listeners, [this](const Listener& l) { return l.id == id_; });
+    });
 }
 
 void NoteGitStart(const std::vector<std::wstring>& args) {

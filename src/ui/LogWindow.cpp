@@ -74,6 +74,8 @@ std::wstring ComposeTitle(const LogWindowParams& p, const DateRange& dates,
     return t;
 }
 
+enum class CommitPart { Hash, Message, Author, Email };
+
 class LogFrame : public ToolFrame {
 public:
     explicit LogFrame(LogWindowParams params);
@@ -123,8 +125,10 @@ private:
     void ApplyDateFilter(DateRange dates);
 
     std::optional<ChangesDiff> DiffOfChanges(const std::vector<size_t>& rows) const;
-    void                       CopySelectedSha();
-    void                       ShowCommitsContextMenu(const wxPoint& at);
+    std::wstring               CommitText(const Commit& c, CommitPart part) const;
+    void                       CopyCommitText(CommitPart part);
+    MenuEntries                CommitEntries();
+    void                       Reload();
 
     LogWindowParams                    params_;
     std::unique_ptr<CommitStatsLoader> stats_;
@@ -145,7 +149,7 @@ private:
 };
 
 LogFrame::LogFrame(LogWindowParams params)
-    : ToolFrame(L"", wxSize(1100, 750)),
+    : ToolFrame(L"", wxSize(1100, 750), kLogWindowKey),
       params_(std::move(params)),
       detailLoader_(
           params_.repo.root, [this](int token, std::shared_ptr<CommitDetails> details) {
@@ -178,18 +182,13 @@ LogFrame::LogFrame(LogWindowParams params)
         }
     });
     commits_->WhenRowsNeeded([this](long lastRow) { RequestCommitsNear(lastRow); });
-    BindKey(commits_, WXK_F5, wxMOD_NONE, [this] {
-        RefreshBranchLabel();
-        ReloadCommitList();
-    });
-    BindKey(commits_, 'C', wxMOD_CONTROL, [this] { CopySelectedSha(); });
-    changes_->WhenReload([this] { ReloadSelectedCommit(); });
-    commits_->WhenContextMenu([this](const wxPoint& at) { ShowCommitsContextMenu(at); });
+    commits_->WhenContextMenu(
+        [this](const wxPoint& at) { ShowPopupMenu(commits_, at, CommitEntries()); });
     loadTimer_.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { ReloadSelectedCommit(); });
 
     if (params_.loader) AttachLoader();
     if (CommitCount() > 0) commits_->SelectOnly(0);
-    SetInitialFocus(commits_);
+    Finish(commits_);
 }
 
 LogFrame::~LogFrame() {
@@ -200,16 +199,18 @@ LogFrame::~LogFrame() {
 }
 
 std::vector<MenuSection> LogFrame::Menus() {
-    std::vector<MenuSection> menus = ToolFrame::Menus();
-    menus.push_back({
-        L"&View",
-        {
-          {L"Filter by &date...\tCtrl+D", [this] { EditDateFilter(); }},
-          {L"&Clear date filter\tCtrl+Shift+D", [this] { ApplyDateFilter({}); },
-             !dates_.empty()},
-          }
-    });
-    return menus;
+    return {
+        {L"&File", FileMenu(changes_->FileEntries())},
+        {L"&Edit", AppendGroup(CommitEntries(), changes_->EditEntries())},
+        {L"&View",
+         {
+             {L"&Refresh\tF5", [this] { Reload(); }},
+             kMenuSeparator,
+             {L"Filter by &date...\tCtrl+D", [this] { EditDateFilter(); }},
+             {L"&Clear date filter\tCtrl+Shift+D", [this] { ApplyDateFilter({}); },
+              !dates_.empty()},
+         }},
+    };
 }
 
 std::wstring LogFrame::StatusText() const {
@@ -217,8 +218,6 @@ std::wstring LogFrame::StatusText() const {
 }
 
 void LogFrame::OnOptionsChanged() {
-    commits_->ApplyColumnLayout();
-    changes_->ApplyColumnLayout();
     debounceMs_ = DebounceMs();
     if (params_.loader) {
         params_.loader->SetUnloadFar(ConfigGetBool(kUnloadFarCommitsKey, false));
@@ -242,7 +241,7 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
         return {};
     }
     Commit c = params_.loader->At(static_cast<size_t>(row));
-    switch (column) {
+    switch (static_cast<CommitColumn>(column)) {
         case kCommitSubject:    return std::move(c.subject);
         case kCommitAuthor:     return std::move(c.author);
         case kCommitDate:       return std::move(c.date);
@@ -253,8 +252,9 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
             return std::to_wstring(column == kCommitInsertions ? stat->insertions
                                                                : stat->deletions);
         }
-        default: return {};
+        case kCommitColumnCount: break;
     }
+    return {};
 }
 
 std::optional<CommitStat> LogFrame::LineCounts(long row, const Commit& c) const {
@@ -466,35 +466,49 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
     return ChangesDiff{std::move(*diff), c->shortSha, {}};
 }
 
-void LogFrame::CopySelectedSha() {
-    if (const std::wstring sha = SelectedSha(); !sha.empty()) SetClipboardText(sha);
+std::wstring LogFrame::CommitText(const Commit& c, CommitPart part) const {
+    switch (part) {
+        case CommitPart::Hash:    return c.fullSha;
+        case CommitPart::Message: return FullMessage(c);
+        case CommitPart::Author:
+            return c.authorEmail.empty() ? c.author
+                                         : c.author + L" <" + c.authorEmail + L">";
+        case CommitPart::Email: return c.authorEmail;
+    }
+    return {};
 }
 
-void LogFrame::ShowCommitsContextMenu(const wxPoint& at) {
-    const std::optional<Commit> c = SelectedCommit();
-    if (!c) return;
+void LogFrame::CopyCommitText(CommitPart part) {
+    if (const std::optional<Commit> c = SelectedCommit()) {
+        SetClipboardText(CommitText(*c, part));
+    }
+}
 
-    const auto copy = [](std::wstring text) {
-        return [text = std::move(text)] { SetClipboardText(text); };
+MenuEntries LogFrame::CommitEntries() {
+    const bool selected = SelectedIndex() >= 0;
+    const auto copy     = [this](CommitPart part) {
+        return [this, part] { CopyCommitText(part); };
     };
-    ShowPopupMenu(
-        commits_, at,
-        {
-            {L"Copy &hash", copy(c->fullSha)},
-            {L"Copy commit &message", [this, &c] { SetClipboardText(FullMessage(*c)); }},
-            {L"Copy &author",
-             copy(c->authorEmail.empty() ? c->author
-                                         : c->author + L" <" + c->authorEmail + L">")},
-            {L"Copy author &email", copy(c->authorEmail)},
-    });
+    MenuEntries entries{
+        {L"Copy &hash\tCtrl+C",   copy(CommitPart::Hash),    selected},
+        {L"Copy commit &message", copy(CommitPart::Message), selected},
+        {L"Copy &author",         copy(CommitPart::Author),  selected},
+        {L"Copy author &email",   copy(CommitPart::Email),   selected},
+    };
+    return ScopedTo(commits_, std::move(entries));
+}
+
+void LogFrame::Reload() {
+    RefreshBranchLabel();
+    ReloadCommitList();
 }
 
 }
 
 int ShowLogWindow(const RepoContext& repo, std::wstring query,
                   std::vector<std::wstring> logArgs, CommitList log) {
-    ShowOnActiveDisplay(new LogFrame(
-        {repo, std::move(query), std::move(logArgs), std::move(log.loader)}));
+    (new LogFrame({repo, std::move(query), std::move(logArgs), std::move(log.loader)}))
+        ->Present();
     return 0;
 }
 

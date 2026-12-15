@@ -7,6 +7,7 @@
 namespace git_tools {
 
 struct ColumnDef {
+    size_t         id;
     const wchar_t* key;
     const wchar_t* name;
     int            width;
@@ -34,6 +35,7 @@ enum CommitColumn {
     kCommitDate,
     kCommitInsertions,
     kCommitDeletions,
+    kCommitColumnCount,
 };
 
 enum ChangeColumn {
@@ -41,6 +43,7 @@ enum ChangeColumn {
     kChangeState,
     kChangeInsertions,
     kChangeDeletions,
+    kChangeColumnCount,
 };
 
 enum BranchColumn {
@@ -48,6 +51,7 @@ enum BranchColumn {
     kBranchState,
     kBranchUpstream,
     kBranchSubject,
+    kBranchColumnCount,
 };
 
 extern const ColumnSet kCommitColumns;
