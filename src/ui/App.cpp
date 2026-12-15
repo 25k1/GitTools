@@ -46,10 +46,9 @@ void ForceForeground(wxTopLevelWindow* window) {
     const HWND  front = GetForegroundWindow();
     const DWORD owner = front ? GetWindowThreadProcessId(front, nullptr) : 0;
     const bool  share = owner != 0 && owner != self &&
-                        AttachThreadInput(self, owner, TRUE) != FALSE;
+                       AttachThreadInput(self, owner, TRUE) != FALSE;
 
-    SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0,
-                 SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
+    SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_SHOWWINDOW);
     SetForegroundWindow(hwnd);
     BringWindowToTop(hwnd);
     SetActiveWindow(hwnd);
@@ -86,9 +85,9 @@ public:
 int RunGui(std::function<int()> start) {
     wxDISABLE_DEBUG_SUPPORT();
     StartFunction() = std::move(start);
-    wchar_t name[] = L"gittools";
+    wchar_t  name[] = L"gittools";
     wchar_t* argv[] = {name, nullptr};
-    int argc = 1;
+    int      argc   = 1;
     return wxEntry(argc, argv);
 }
 
@@ -97,8 +96,7 @@ void ShowOnActiveDisplay(wxTopLevelWindow* window) {
     if (index == wxNOT_FOUND) {
         window->CentreOnScreen();
     } else {
-        const wxRect area =
-            wxDisplay(static_cast<unsigned>(index)).GetClientArea();
+        const wxRect area = wxDisplay(static_cast<unsigned>(index)).GetClientArea();
         const wxSize size(std::min(window->GetSize().x, area.width),
                           std::min(window->GetSize().y, area.height));
         window->SetSize(area.x + (area.width - size.x) / 2,
@@ -108,8 +106,7 @@ void ShowOnActiveDisplay(wxTopLevelWindow* window) {
     window->CallAfter([window] { ForceForeground(window); });
 }
 
-void ShowError(wxWindow* parent, const std::wstring& title,
-               const std::wstring& text) {
+void ShowError(wxWindow* parent, const std::wstring& title, const std::wstring& text) {
     wxMessageBox(text, title, wxOK | wxICON_ERROR, parent);
 }
 

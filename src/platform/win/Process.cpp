@@ -51,15 +51,14 @@ struct InheritList {
         SIZE_T size = 0;
         InitializeProcThreadAttributeList(nullptr, 1, 0, &size);
         buffer.resize(size);
-        auto* attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(
-            buffer.data());
+        auto* attrs = reinterpret_cast<LPPROC_THREAD_ATTRIBUTE_LIST>(buffer.data());
         if (!InitializeProcThreadAttributeList(attrs, 1, 0, &size)) {
             return false;
         }
         list = attrs;
-        return UpdateProcThreadAttribute(
-                   list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
-                   handles, count * sizeof(HANDLE), nullptr, nullptr) != 0;
+        return UpdateProcThreadAttribute(list, 0, PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
+                                         handles, count * sizeof(HANDLE), nullptr,
+                                         nullptr) != 0;
     }
 };
 
@@ -69,26 +68,22 @@ void KillProcess(ProcessId process) {
     TerminateProcess(reinterpret_cast<HANDLE>(process), 1);
 }
 
-ProcessResult RunProcess(const std::wstring& executable,
-                         const std::vector<std::wstring>& args,
-                         const std::wstring& cwd,
-                         StdioMode stdio,
-                         ProcessCanceller* cancel,
-                         const OutputSink& onStdout,
-                         const std::string* input) {
+ProcessResult RunProcess(const std::wstring&              executable,
+                         const std::vector<std::wstring>& args, const std::wstring& cwd,
+                         StdioMode stdio, ProcessCanceller* cancel,
+                         const OutputSink& onStdout, const std::string* input) {
     ProcessResult result;
 
     PipePair stdinPipe, stdoutPipe, stderrPipe;
-    HANDLE childStdin  = nullptr;
-    HANDLE childStdout = nullptr;
-    HANDLE childStderr = nullptr;
+    HANDLE   childStdin  = nullptr;
+    HANDLE   childStdout = nullptr;
+    HANDLE   childStderr = nullptr;
 
     if (stdio == StdioMode::Capture) {
-        if (!CreateInheritablePipe(stdoutPipe) ||
-            !CreateInheritablePipe(stderrPipe) ||
+        if (!CreateInheritablePipe(stdoutPipe) || !CreateInheritablePipe(stderrPipe) ||
             (input && !CreateInheritablePipe(stdinPipe, true))) {
-            result.errorMessage =
-                L"failed to create pipes: " + FormatLastError(GetLastError());
+            result.errorMessage = L"failed to create pipes: " +
+                                  FormatLastError(GetLastError());
             return result;
         }
         childStdin  = stdinPipe.readEnd;
@@ -102,40 +97,33 @@ ProcessResult RunProcess(const std::wstring& executable,
 
     STARTUPINFOEXW six{};
     STARTUPINFOW&  si = six.StartupInfo;
-    si.cb         = sizeof(si);
-    si.dwFlags    = STARTF_USESTDHANDLES;
-    si.hStdInput  = childStdin;
-    si.hStdOutput = childStdout;
-    si.hStdError  = childStderr;
+    si.cb             = sizeof(si);
+    si.dwFlags        = STARTF_USESTDHANDLES;
+    si.hStdInput      = childStdin;
+    si.hStdOutput     = childStdout;
+    si.hStdError      = childStderr;
 
     PROCESS_INFORMATION pi{};
 
     std::wstring cmdLine = BuildCommandLine(executable, args);
     LPCWSTR      cwdPtr  = cwd.empty() ? nullptr : cwd.c_str();
 
-    DWORD flags = CREATE_UNICODE_ENVIRONMENT;
+    DWORD       flags = CREATE_UNICODE_ENVIRONMENT;
     InheritList inherit;
     if (stdio == StdioMode::Capture) {
         flags |= CREATE_NO_WINDOW;
         if (inherit.Init(childStdin, childStdout, childStderr)) {
-            si.cb = sizeof(six);
+            si.cb               = sizeof(six);
             six.lpAttributeList = inherit.list;
             flags |= EXTENDED_STARTUPINFO_PRESENT;
         }
     }
 
-    BOOL ok = CreateProcessW(
-        nullptr, cmdLine.data(),
-        nullptr, nullptr,
-        TRUE,
-        flags,
-        nullptr,
-        cwdPtr,
-        &si, &pi);
+    BOOL ok = CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, TRUE, flags,
+                             nullptr, cwdPtr, &si, &pi);
 
     if (!ok) {
-        result.errorMessage =
-            L"CreateProcess failed: " + FormatLastError(GetLastError());
+        result.errorMessage = L"CreateProcess failed: " + FormatLastError(GetLastError());
         return result;
     }
     result.started = true;
@@ -159,9 +147,8 @@ ProcessResult RunProcess(const std::wstring& executable,
         std::thread tOut([&] {
             ReadAll(stdoutPipe.readEnd, CollectOutput(result.stdoutText, onStdout));
         });
-        std::thread tErr([&] {
-            ReadAll(stderrPipe.readEnd, CollectOutput(result.stderrText));
-        });
+        std::thread tErr(
+            [&] { ReadAll(stderrPipe.readEnd, CollectOutput(result.stderrText)); });
 
         WaitForSingleObject(pi.hProcess, INFINITE);
         if (tIn.joinable()) tIn.join();

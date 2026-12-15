@@ -17,19 +17,18 @@ constexpr wchar_t kDiffPagerKey[] = L"pager.diff";
 std::map<std::wstring, std::wstring>& Cache() {
     static std::map<std::wstring, std::wstring> cache = [] {
         std::map<std::wstring, std::wstring> entries;
-        ProcessResult r = RunGit(
+        ProcessResult                        r = RunGit(
             {L"config", L"--global", L"--get-regexp", L"^gittools\\."});
         if (!r.ok()) return entries;
         ForEachLine(Utf8ToWide(r.stdoutText), [&](std::wstring_view raw) {
             const std::wstring line = TrimRight(raw);
             if (!line.starts_with(kSection)) return;
-            const size_t space = line.find(L' ');
-            const std::wstring name =
-                line.substr(kSection.size(), space == line.npos
-                                                 ? line.npos
-                                                 : space - kSection.size());
-            entries[ToLower(name)] =
-                space == line.npos ? std::wstring() : line.substr(space + 1);
+            const size_t       space = line.find(L' ');
+            const std::wstring name  = line.substr(
+                kSection.size(),
+                space == line.npos ? line.npos : space - kSection.size());
+            entries[ToLower(name)] = space == line.npos ? std::wstring()
+                                                        : line.substr(space + 1);
         });
         return entries;
     }();
@@ -46,7 +45,7 @@ std::wstring ConfigGet(const std::wstring& key, const std::wstring& fallback) {
 bool ConfigGetBool(const std::wstring& key, bool fallback) {
     constexpr std::wstring_view kTrue[]  = {L"true", L"yes", L"on", L"1"};
     constexpr std::wstring_view kFalse[] = {L"false", L"no", L"off", L"0"};
-    const std::wstring v = ToLower(ConfigGet(key));
+    const std::wstring          v        = ToLower(ConfigGet(key));
     if (IsOneOf(v, kTrue)) return true;
     if (IsOneOf(v, kFalse)) return false;
     return fallback;

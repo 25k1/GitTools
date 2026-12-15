@@ -32,13 +32,10 @@ void KillProcess(ProcessId process) {
     kill(static_cast<pid_t>(process), SIGKILL);
 }
 
-ProcessResult RunProcess(const std::wstring& executable,
-                         const std::vector<std::wstring>& args,
-                         const std::wstring& cwd,
-                         StdioMode stdio,
-                         ProcessCanceller* cancel,
-                         const OutputSink& onStdout,
-                         const std::string* input) {
+ProcessResult RunProcess(const std::wstring&              executable,
+                         const std::vector<std::wstring>& args, const std::wstring& cwd,
+                         StdioMode stdio, ProcessCanceller* cancel,
+                         const OutputSink& onStdout, const std::string* input) {
     ProcessResult result;
     IgnoreBrokenPipes();
 
@@ -46,9 +43,8 @@ ProcessResult RunProcess(const std::wstring& executable,
     const std::string dir = WideToUtf8(cwd);
 
     const bool capture = stdio == StdioMode::Capture;
-    Pipe inPipe, outPipe, errPipe, execPipe;
-    if ((capture && (!outPipe.Open() || !errPipe.Open() ||
-                     (input && !inPipe.Open()))) ||
+    Pipe       inPipe, outPipe, errPipe, execPipe;
+    if ((capture && (!outPipe.Open() || !errPipe.Open() || (input && !inPipe.Open()))) ||
         !execPipe.Open()) {
         result.errorMessage = L"failed to create pipes: " + ErrorText(errno);
         return result;
@@ -78,8 +74,8 @@ ProcessResult RunProcess(const std::wstring& executable,
     int execError = 0;
     if (ReadExecFailure(execPipe.readEnd.fd, execError)) {
         WaitChild(pid);
-        result.errorMessage =
-            L"failed to start " + executable + L": " + ErrorText(execError);
+        result.errorMessage = L"failed to start " + executable + L": " +
+                              ErrorText(execError);
         return result;
     }
     result.started = true;
@@ -98,9 +94,8 @@ ProcessResult RunProcess(const std::wstring& executable,
                 inPipe.writeEnd.Close();
             });
         }
-        std::thread tErr([&] {
-            ReadAll(errPipe.readEnd.fd, CollectOutput(result.stderrText));
-        });
+        std::thread tErr(
+            [&] { ReadAll(errPipe.readEnd.fd, CollectOutput(result.stderrText)); });
         ReadAll(outPipe.readEnd.fd, CollectOutput(result.stdoutText, onStdout));
         tErr.join();
         if (tIn.joinable()) tIn.join();
@@ -108,7 +103,8 @@ ProcessResult RunProcess(const std::wstring& executable,
 
     siginfo_t info{};
     while (waitid(P_PID, static_cast<id_t>(pid), &info, WEXITED | WNOWAIT) < 0 &&
-           errno == EINTR) {}
+           errno == EINTR) {
+    }
     if (cancel) cancel->Detach();
 
     result.exitCode = ExitCodeOf(WaitChild(pid));

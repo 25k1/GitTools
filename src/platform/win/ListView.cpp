@@ -42,7 +42,7 @@ VirtualList::VirtualList(wxWindow* parent, bool multiple, const ColumnSet& colum
         if (event.GetPosition() == wxDefaultPosition) {
             if (!AnchorAtSelection(at)) return;
         } else {
-            at = ScreenToClient(event.GetPosition());
+            at               = ScreenToClient(event.GetPosition());
             int        flags = 0;
             const long hit   = HitTest(at, flags);
             if (hit < 0) return;
@@ -64,7 +64,7 @@ void VirtualList::ApplyColumnLayout() {
     }
     for (size_t i = 0; i < shown_.size(); ++i) {
         const ColumnDef& def = columns_->columns[shown_[i]];
-        wxListItem column;
+        wxListItem       column;
         column.SetText(def.name);
         column.SetAlign(def.right ? wxLIST_FORMAT_RIGHT : wxLIST_FORMAT_LEFT);
         column.SetWidth(widths_[shown_[i]]);
@@ -120,7 +120,7 @@ void VirtualList::SelectAllRows() {
 
 bool VirtualList::AnchorAtSelection(wxPoint& at) {
     const long row = GetFirstSelected();
-    wxRect rect;
+    wxRect     rect;
     if (row < 0 || !GetItemRect(row, rect, wxLIST_RECT_LABEL)) return false;
     at = rect.GetBottomLeft();
     return true;

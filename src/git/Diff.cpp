@@ -11,7 +11,7 @@ namespace git_tools {
 
 namespace {
 
-constexpr std::wstring_view kGitHeader        = L"diff --git ";
+constexpr std::wstring_view kGitHeader         = L"diff --git ";
 constexpr std::wstring_view kCombinedHeaders[] = {L"diff --cc ", L"diff --combined "};
 
 size_t CombinedHeaderSize(std::wstring_view line) {
@@ -92,8 +92,7 @@ std::wstring WithoutPrefix(std::wstring_view token) {
     return path;
 }
 
-void SplitPaths(std::wstring_view rest, std::wstring& oldPath,
-                std::wstring& newPath) {
+void SplitPaths(std::wstring_view rest, std::wstring& oldPath, std::wstring& newPath) {
     size_t split = rest.npos;
     if (rest.starts_with(L'"')) {
         split = QuotedEnd(rest);
@@ -141,9 +140,9 @@ struct PathHeader {
 };
 
 constexpr PathHeader kPathHeaders[] = {
-    {L"rename from ", L'R', true},
+    {L"rename from ", L'R', true },
     {L"rename to ",   L'R', false},
-    {L"copy from ",   L'C', true},
+    {L"copy from ",   L'C', true },
     {L"copy to ",     L'C', false},
 };
 
@@ -151,7 +150,8 @@ void NoteHeaderLine(FileChange& fc, std::wstring_view line) {
     for (const PathHeader& header : kPathHeaders) {
         if (!line.starts_with(header.prefix)) continue;
         SetKind(fc, header.kind);
-        (header.old ? fc.oldPath : fc.path) = UnquotePath(line.substr(header.prefix.size()));
+        (header.old ? fc.oldPath
+                    : fc.path) = UnquotePath(line.substr(header.prefix.size()));
         return;
     }
     if (line.starts_with(L"new file mode") || line == L"--- /dev/null") {
@@ -194,16 +194,15 @@ double Similarity(const std::wstring& a, const std::wstring& b) {
         cur[0] = static_cast<int>(i);
         for (size_t j = 1; j <= m; ++j) {
             const int cost = (a[i - 1] == b[j - 1]) ? 0 : 1;
-            cur[j] = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost});
+            cur[j]         = std::min({prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + cost});
         }
         prev.swap(cur);
     }
-    return 1.0 - static_cast<double>(prev[m]) /
-                     static_cast<double>(std::max(n, m));
+    return 1.0 - static_cast<double>(prev[m]) / static_cast<double>(std::max(n, m));
 }
 
-int MatchLine(const std::vector<std::wstring>& lines,
-                    const std::wstring& needle, int estimate) {
+int MatchLine(const std::vector<std::wstring>& lines, const std::wstring& needle,
+              int estimate) {
     if (lines.empty() || needle.empty()) return 0;
 
     const int count  = static_cast<int>(lines.size());
@@ -221,8 +220,8 @@ int MatchLine(const std::vector<std::wstring>& lines,
 
     constexpr int    kWindow   = 300;
     constexpr double kMinScore = 0.6;
-    double best     = 0.0;
-    int    bestLine = 0;
+    double           best      = 0.0;
+    int              bestLine  = 0;
     for (int step = 0; step <= kWindow; ++step) {
         for (int side : {-1, 1}) {
             const int i = center + side * step;
@@ -244,8 +243,7 @@ int LeadingNumber(std::wstring_view s) {
 
 bool IsDiffBodyLine(std::wstring_view line, bool includeRemoved) {
     return !line.empty() &&
-           (line[0] == L' ' || line[0] == L'+' ||
-            (includeRemoved && line[0] == L'-'));
+           (line[0] == L' ' || line[0] == L'+' || (includeRemoved && line[0] == L'-'));
 }
 
 }
@@ -260,10 +258,10 @@ std::vector<FileDiff> SplitFileDiffs(std::wstring_view diff) {
     };
 
     for (size_t pos = 0; pos < diff.size(); ++index) {
-        const size_t eol  = diff.find(L'\n', pos);
-        const size_t next = eol == diff.npos ? diff.size() : eol + 1;
-        std::wstring_view line =
-            diff.substr(pos, (eol == diff.npos ? diff.size() : eol) - pos);
+        const size_t      eol  = diff.find(L'\n', pos);
+        const size_t      next = eol == diff.npos ? diff.size() : eol + 1;
+        std::wstring_view line = diff.substr(
+            pos, (eol == diff.npos ? diff.size() : eol) - pos);
         if (!line.empty() && line.back() == L'\r') line.remove_suffix(1);
 
         if (IsFileDiffHeader(line)) {
@@ -290,10 +288,10 @@ std::wstring SeparateFileDiffs(std::wstring_view text) {
     return out += text.substr(done);
 }
 
-DiffLocation LocateInDiff(std::wstring_view text,
-                          const std::vector<FileDiff>& files, size_t caretLine) {
+DiffLocation LocateInDiff(std::wstring_view text, const std::vector<FileDiff>& files,
+                          size_t caretLine) {
     DiffLocation loc;
-    auto file = std::ranges::upper_bound(files, caretLine, {}, &FileDiff::line);
+    auto         file = std::ranges::upper_bound(files, caretLine, {}, &FileDiff::line);
     if (file == files.begin()) return loc;
     --file;
     loc.path = file->change.path;
@@ -327,7 +325,7 @@ DiffLocation LocateInDiff(std::wstring_view text,
 
 std::vector<size_t> MarkerWidths(const std::vector<std::wstring>& lines) {
     std::vector<size_t> widths(lines.size(), 0);
-    size_t width = 0;
+    size_t              width = 0;
     for (size_t i = 0; i < lines.size(); ++i) {
         const std::wstring_view line = lines[i];
         if (IsFileDiffHeader(line)) {

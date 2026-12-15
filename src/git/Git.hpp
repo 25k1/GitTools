@@ -21,11 +21,9 @@
 
 namespace git_tools {
 
-ProcessResult RunGit(const std::vector<std::wstring>& args,
-                     const std::wstring& cwd = L"",
-                     StdioMode stdio = StdioMode::Capture,
-                     ProcessCanceller* cancel = nullptr,
-                     const OutputSink& onStdout = {},
+ProcessResult RunGit(const std::vector<std::wstring>& args, const std::wstring& cwd = L"",
+                     StdioMode         stdio  = StdioMode::Capture,
+                     ProcessCanceller* cancel = nullptr, const OutputSink& onStdout = {},
                      const std::string* input = nullptr);
 
 inline std::wstring TrimmedOutput(const ProcessResult& r) {
@@ -33,7 +31,7 @@ inline std::wstring TrimmedOutput(const ProcessResult& r) {
 }
 
 inline std::wstring GitOutput(const std::vector<std::wstring>& args,
-                              const std::wstring& cwd = L"") {
+                              const std::wstring&              cwd = L"") {
     return TrimmedOutput(RunGit(args, cwd));
 }
 
@@ -102,13 +100,12 @@ private:
 
 class CommitLoader {
 public:
-    CommitLoader(const std::vector<std::wstring>& logArgs,
-                 const std::wstring& cwd);
+    CommitLoader(const std::vector<std::wstring>& logArgs, const std::wstring& cwd);
 
     void Notify(std::function<void()> onCommits) { stream_.Notify(std::move(onCommits)); }
     void Request(size_t count) { stream_.Request(count); }
     void WaitFor(size_t count) { stream_.WaitFor(count); }
-    size_t AcknowledgeCount() { return stream_.Acknowledge(); }
+    size_t       AcknowledgeCount() { return stream_.Acknowledge(); }
     std::wstring ErrorMessage();
 
     Commit       At(size_t i);
@@ -134,8 +131,7 @@ struct CommitListResult {
 };
 
 CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
-                                const std::wstring& cwd,
-                                size_t first = kCommitPage);
+                                const std::wstring& cwd, size_t first = kCommitPage);
 
 struct CommitStat {
     int insertions = 0;
@@ -144,8 +140,7 @@ struct CommitStat {
 
 class CommitStatsLoader {
 public:
-    CommitStatsLoader(const std::vector<std::wstring>& logArgs,
-                      const std::wstring& cwd);
+    CommitStatsLoader(const std::vector<std::wstring>& logArgs, const std::wstring& cwd);
 
     void Notify(std::function<void()> onStats) { stream_.Notify(std::move(onStats)); }
     void Acknowledge() { stream_.Acknowledge(); }
@@ -162,7 +157,7 @@ private:
 };
 
 std::wstring QueryBranchLabel(const std::vector<std::wstring>& logArgs,
-                              const std::wstring& cwd);
+                              const std::wstring&              cwd);
 
 struct DateRange {
     std::wstring since;
@@ -173,15 +168,14 @@ struct DateRange {
 };
 
 std::vector<std::wstring> WithDateRange(std::vector<std::wstring> logArgs,
-                                        const DateRange& range);
+                                        const DateRange&          range);
 
 inline std::vector<std::wstring> RangeLogArgs(const std::wstring& oldSha,
                                               const std::wstring& newSha) {
     return {oldSha + L".." + newSha};
 }
 
-CommitDetails LoadCommitDetails(const std::wstring& sha,
-                                const std::wstring& cwd,
+CommitDetails LoadCommitDetails(const std::wstring& sha, const std::wstring& cwd,
                                 ProcessCanceller* cancel = nullptr);
 
 class CommitDetailsLoader {
@@ -214,12 +208,11 @@ private:
     std::thread             worker_;
 };
 
-std::wstring LoadCommitMessage(const std::wstring& sha,
-                               const std::wstring& cwd);
+std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd);
 
-std::wstring LoadFilesDiff(const std::wstring& sha,
+std::wstring LoadFilesDiff(const std::wstring&              sha,
                            const std::vector<std::wstring>& paths,
-                           const std::wstring& cwd);
+                           const std::wstring&              cwd);
 
 struct BranchListResult {
     std::vector<Branch> branches;
@@ -228,7 +221,6 @@ struct BranchListResult {
 
 BranchListResult LoadBranchList(const std::wstring& cwd);
 
-ProcessResult CheckoutBranch(const std::wstring& name,
-                             const std::wstring& cwd);
+ProcessResult CheckoutBranch(const std::wstring& name, const std::wstring& cwd);
 
 }

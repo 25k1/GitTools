@@ -28,7 +28,7 @@ void RedirectToNull() {
 }
 
 std::wstring ExecutablePath() {
-    char buf[PATH_MAX];
+    char          buf[PATH_MAX];
     const ssize_t n = readlink("/proc/self/exe", buf, sizeof(buf));
     return (n <= 0 || n >= static_cast<ssize_t>(sizeof(buf)))
                ? std::wstring()
@@ -51,8 +51,7 @@ void EnterGitPrefix() {
     unsetenv("GIT_PREFIX");
 }
 
-bool SpawnDetachedProcess(const std::wstring& cwd,
-                          const std::wstring& executable,
+bool SpawnDetachedProcess(const std::wstring& cwd, const std::wstring& executable,
                           const std::vector<std::wstring>& args) {
     ArgvList          argv(executable, args);
     const std::string dir = WideToUtf8(cwd);

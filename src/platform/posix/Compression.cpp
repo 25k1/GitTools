@@ -24,8 +24,7 @@ bool TextCodec::Pack(std::string_view raw, std::string& packed) {
     return true;
 }
 
-bool TextCodec::Unpack(std::string_view packed, size_t rawSize,
-                       std::string& raw) {
+bool TextCodec::Unpack(std::string_view packed, size_t rawSize, std::string& raw) {
     raw.clear();
     raw.resize(rawSize);
     uLongf written = static_cast<uLongf>(rawSize);

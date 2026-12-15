@@ -17,8 +17,8 @@ constexpr wchar_t kClassName[] = L"GitToolsAnnouncer";
 constexpr int kNotificationKindActionCompleted           = 2;
 constexpr int kNotificationProcessingImportantMostRecent = 1;
 
-using RaiseNotificationEvent =
-    HRESULT(WINAPI*)(IRawElementProviderSimple*, int, int, BSTR, BSTR);
+using RaiseNotificationEvent = HRESULT(WINAPI*)(IRawElementProviderSimple*, int, int,
+                                                BSTR, BSTR);
 
 class AnnouncerProvider final : public IRawElementProviderSimple {
 public:
@@ -109,12 +109,13 @@ wxWindow* TopLevelOf(wxWindow* window) {
 }
 
 HWND FindAnnouncer(wxWindow* top) {
-    return top ? FindWindowExW(static_cast<HWND>(top->GetHWND()), nullptr, kClassName, nullptr)
+    return top ? FindWindowExW(static_cast<HWND>(top->GetHWND()), nullptr, kClassName,
+                               nullptr)
                : nullptr;
 }
 
 HWND CreateAnnouncer(wxWindow* top) {
-    const HINSTANCE instance = GetModuleHandleW(nullptr);
+    const HINSTANCE   instance   = GetModuleHandleW(nullptr);
     static const ATOM registered = [instance] {
         WNDCLASSEXW wc{};
         wc.cbSize        = sizeof(wc);
@@ -159,9 +160,9 @@ void PrepareAnnouncements(wxWindow* window) {
 }
 
 void Announce(wxWindow* window, const std::wstring& text) {
-    static const RaiseNotificationEvent raise = RaiseFunction();
-    const HWND hwnd = AnnouncerFor(window);
-    AnnouncerProvider* provider = hwnd ? ProviderOf(hwnd) : nullptr;
+    static const RaiseNotificationEvent raise    = RaiseFunction();
+    const HWND                          hwnd     = AnnouncerFor(window);
+    AnnouncerProvider*                  provider = hwnd ? ProviderOf(hwnd) : nullptr;
     if (!raise || !provider) return;
 
     InviteClients(hwnd);

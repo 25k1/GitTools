@@ -17,9 +17,9 @@ constexpr gint kLivePolite = 1;
 GtkWidget* AnnouncingWidget(wxWindow* window) {
     GtkWidget* widget = window->GetHandle();
     if (!widget) return nullptr;
-    GtkWidget* top = gtk_widget_get_toplevel(widget);
-    GtkWidget* focus =
-        top && GTK_IS_WINDOW(top) ? gtk_window_get_focus(GTK_WINDOW(top)) : nullptr;
+    GtkWidget* top   = gtk_widget_get_toplevel(widget);
+    GtkWidget* focus = top && GTK_IS_WINDOW(top) ? gtk_window_get_focus(GTK_WINDOW(top))
+                                                 : nullptr;
     return focus ? focus : widget;
 }
 
@@ -28,7 +28,7 @@ GtkWidget* AnnouncingWidget(wxWindow* window) {
 void PrepareAnnouncements(wxWindow*) {}
 
 void Announce(wxWindow* window, const std::wstring& text) {
-    GtkWidget* widget = window ? AnnouncingWidget(window) : nullptr;
+    GtkWidget* widget     = window ? AnnouncingWidget(window) : nullptr;
     AtkObject* accessible = widget ? gtk_widget_get_accessible(widget) : nullptr;
     if (!accessible) return;
 

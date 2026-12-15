@@ -22,7 +22,7 @@ bool OpenRepoOrReport(const wchar_t* title, RepoContext& repo) {
     return repo.ok();
 }
 
-int SpawnDetachedSelf(const std::wstring& subcommand,
+int SpawnDetachedSelf(const std::wstring&              subcommand,
                       const std::vector<std::wstring>& args) {
     const std::wstring exe = ExecutablePath();
     if (exe.empty()) {
@@ -32,8 +32,8 @@ int SpawnDetachedSelf(const std::wstring& subcommand,
 
     if (!SpawnDetachedProcess(CurrentDirectory(), exe,
                               Concat({subcommand, kDetachedFlag}, args))) {
-        WriteErr(L"Failed to spawn detached gittools process (" +
-                 LastSystemError() + L").");
+        WriteErr(L"Failed to spawn detached gittools process (" + LastSystemError() +
+                 L").");
         return 1;
     }
     return 0;

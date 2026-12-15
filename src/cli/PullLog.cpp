@@ -17,16 +17,16 @@ std::wstring HeadSha(const std::wstring& cwd) {
 
 int RunPullLog(int argc, wchar_t** argv) {
     if (IsDetachedInvocation(argc, argv) && argc >= 5) {
-        return OpenLogWindow(L"gittools pull-log", L"",
-                             RangeLogArgs(argv[3], argv[4]), LogErrors::Ignore);
+        return OpenLogWindow(L"gittools pull-log", L"", RangeLogArgs(argv[3], argv[4]),
+                             LogErrors::Ignore);
     }
 
     UseUtf8Console();
     const std::wstring cwd    = CurrentDirectory();
     const std::wstring oldSha = HeadSha(cwd);
 
-    const ProcessResult pull =
-        RunGit(Concat({L"pull"}, ArgsFrom(argc, argv, 2)), cwd, StdioMode::Inherit);
+    const ProcessResult pull = RunGit(Concat({L"pull"}, ArgsFrom(argc, argv, 2)), cwd,
+                                      StdioMode::Inherit);
     if (!pull.started) return 1;
     if (pull.exitCode != 0) return pull.exitCode;
 

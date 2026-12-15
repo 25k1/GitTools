@@ -26,8 +26,8 @@ std::vector<FileDiff> SplitFileDiffs(std::wstring_view diff);
 
 std::wstring SeparateFileDiffs(std::wstring_view text);
 
-DiffLocation LocateInDiff(std::wstring_view text,
-                          const std::vector<FileDiff>& files, size_t caretLine);
+DiffLocation LocateInDiff(std::wstring_view text, const std::vector<FileDiff>& files,
+                          size_t caretLine);
 
 std::vector<size_t> MarkerWidths(const std::vector<std::wstring>& lines);
 

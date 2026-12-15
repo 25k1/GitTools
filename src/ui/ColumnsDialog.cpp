@@ -30,10 +30,10 @@ struct MoveCommand {
 };
 
 constexpr MoveCommand kMoves[] = {
-    {Shift::Up,     L"Move &up",        WXK_UP},
+    {Shift::Up,     L"Move &up",        WXK_UP  },
     {Shift::Down,   L"Move &down",      WXK_DOWN},
     {Shift::Top,    L"Move to &top",    WXK_HOME},
-    {Shift::Bottom, L"Move to &bottom", WXK_END},
+    {Shift::Bottom, L"Move to &bottom", WXK_END },
 };
 
 class ColumnsDialog : public wxDialog {
@@ -66,11 +66,11 @@ ColumnsDialog::ColumnsDialog(wxWindow* owner)
     const int gap = FromDIP(8);
 
     auto* choiceLabel = new wxStaticText(this, wxID_ANY, L"&List:");
-    choice_ = new wxChoice(this, wxID_ANY);
+    choice_           = new wxChoice(this, wxID_ANY);
     for (const ColumnSet* set : sets_) choice_->Append(set->title);
 
     auto* listLabel = new wxStaticText(this, wxID_ANY, L"&Columns:");
-    list_ = new CheckList(this, FromDIP(wxSize(260, 220)));
+    list_           = new CheckList(this, FromDIP(wxSize(260, 220)));
 
     auto* buttons = new wxBoxSizer(wxVERTICAL);
     for (const MoveCommand& move : kMoves) {
@@ -117,7 +117,7 @@ bool ColumnsDialog::SaveChanges() {
 }
 
 void ColumnsDialog::ShowSet(size_t index) {
-    current_ = index;
+    current_                   = index;
     const ColumnSet&    set    = *sets_[index];
     const ColumnLayout& layout = layouts_[index];
     list_->ClearRows();
@@ -163,8 +163,10 @@ void ColumnsDialog::MoveSelected(Shift shift) {
     const auto at = [&layout](size_t i) {
         return layout.begin() + static_cast<std::ptrdiff_t>(i);
     };
-    if (to < from) std::rotate(at(to), at(from), at(from + 1));
-    else           std::rotate(at(from), at(from + 1), at(to + 1));
+    if (to < from)
+        std::rotate(at(to), at(from), at(from + 1));
+    else
+        std::rotate(at(from), at(from + 1), at(to + 1));
     RefreshRows(std::min(from, to), std::max(from, to));
     list_->SelectOnly(static_cast<long>(to));
 }

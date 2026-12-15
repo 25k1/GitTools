@@ -17,8 +17,7 @@ void SetTranscriptListener(std::function<void()> listener);
 
 void NoteGitStart(const std::vector<std::wstring>& args);
 
-void RecordGitRun(const std::vector<std::wstring>& args,
-                  const ProcessResult& result);
+void RecordGitRun(const std::vector<std::wstring>& args, const ProcessResult& result);
 
 TranscriptChunk TranscriptSince(unsigned long long& cursor);
 

@@ -28,8 +28,7 @@ class VirtualList : public VirtualListBase {
 public:
     using TextFn = std::function<std::wstring(long row, long column)>;
 
-    VirtualList(wxWindow* parent, bool multiple, const ColumnSet& columns,
-                TextFn text);
+    VirtualList(wxWindow* parent, bool multiple, const ColumnSet& columns, TextFn text);
 
     void ApplyColumnLayout();
 

@@ -22,15 +22,26 @@ std::wstring Utf8ToWide(std::string_view utf8) {
     const auto* p   = reinterpret_cast<const unsigned char*>(utf8.data());
     const auto* end = p + utf8.size();
     while (p < end) {
-        const unsigned char lead = *p;
-        int      extra = 0;
-        char32_t cp    = 0;
-        char32_t min   = 0;
-        if (lead < 0x80)                { cp = lead;        extra = 0; }
-        else if ((lead & 0xE0) == 0xC0) { cp = lead & 0x1F; extra = 1; min = 0x80; }
-        else if ((lead & 0xF0) == 0xE0) { cp = lead & 0x0F; extra = 2; min = 0x800; }
-        else if ((lead & 0xF8) == 0xF0) { cp = lead & 0x07; extra = 3; min = 0x10000; }
-        else {
+        const unsigned char lead  = *p;
+        int                 extra = 0;
+        char32_t            cp    = 0;
+        char32_t            min   = 0;
+        if (lead < 0x80) {
+            cp    = lead;
+            extra = 0;
+        } else if ((lead & 0xE0) == 0xC0) {
+            cp    = lead & 0x1F;
+            extra = 1;
+            min   = 0x80;
+        } else if ((lead & 0xF0) == 0xE0) {
+            cp    = lead & 0x0F;
+            extra = 2;
+            min   = 0x800;
+        } else if ((lead & 0xF8) == 0xF0) {
+            cp    = lead & 0x07;
+            extra = 3;
+            min   = 0x10000;
+        } else {
             out += static_cast<wchar_t>(kReplacement);
             ++p;
             continue;

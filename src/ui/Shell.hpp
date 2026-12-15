@@ -4,8 +4,7 @@
 
 namespace git_tools {
 
-std::wstring RepoFilePath(const std::wstring& repoRoot,
-                          const std::wstring& relativePath);
+std::wstring RepoFilePath(const std::wstring& repoRoot, const std::wstring& relativePath);
 
 std::wstring ParentDirectory(const std::wstring& path);
 

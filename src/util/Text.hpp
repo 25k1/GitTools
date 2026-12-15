@@ -13,8 +13,8 @@ namespace text_detail {
 
 template <typename C>
 std::basic_string<C> TrimRight(std::basic_string_view<C> s) {
-    constexpr C kSpace[] = {C(' '), C('\t'), C('\r'), C('\n'), C(0)};
-    const size_t end = s.find_last_not_of(kSpace);
+    constexpr C  kSpace[] = {C(' '), C('\t'), C('\r'), C('\n'), C(0)};
+    const size_t end      = s.find_last_not_of(kSpace);
     return std::basic_string<C>(s.substr(0, end == s.npos ? 0 : end + 1));
 }
 
@@ -23,7 +23,7 @@ std::basic_string<C> TrimRight(std::basic_string_view<C> s) {
 template <typename C>
 bool ParseDigits(std::basic_string_view<C> s, long long& value) {
     constexpr long long kCap = 1LL << 40;
-    value = 0;
+    value                    = 0;
     for (C c : s) {
         if (c < C('0') || c > C('9')) return false;
         value = std::min(value * 10 + (c - C('0')), kCap);
@@ -43,14 +43,13 @@ inline bool IsOneOf(std::wstring_view s, std::span<const std::wstring_view> set)
     return std::ranges::find(set, s) != set.end();
 }
 
-inline bool StartsWithAny(std::wstring_view s,
+inline bool StartsWithAny(std::wstring_view                  s,
                           std::span<const std::wstring_view> prefixes) {
-    return std::ranges::any_of(prefixes, [s](std::wstring_view p) {
-        return s.starts_with(p);
-    });
+    return std::ranges::any_of(prefixes,
+                               [s](std::wstring_view p) { return s.starts_with(p); });
 }
 
-inline std::vector<std::wstring> Concat(std::vector<std::wstring> head,
+inline std::vector<std::wstring> Concat(std::vector<std::wstring>        head,
                                         const std::vector<std::wstring>& tail) {
     head.insert(head.end(), tail.begin(), tail.end());
     return head;
@@ -72,13 +71,11 @@ inline std::wstring Trim(std::wstring_view s) {
 template <typename F>
 void ForEachLine(std::wstring_view text, F&& fn) {
     for (size_t pos = 0;;) {
-        const size_t eol = text.find(L'\n', pos);
-        std::wstring_view line = text.substr(pos, eol == text.npos
-                                                      ? text.npos
-                                                      : eol - pos);
+        const size_t      eol  = text.find(L'\n', pos);
+        std::wstring_view line = text.substr(pos,
+                                             eol == text.npos ? text.npos : eol - pos);
         if (!line.empty() && line.back() == L'\r') line.remove_suffix(1);
-        if constexpr (std::is_same_v<std::invoke_result_t<F&, std::wstring_view>,
-                                     bool>) {
+        if constexpr (std::is_same_v<std::invoke_result_t<F&, std::wstring_view>, bool>) {
             if (!fn(line)) return;
         } else {
             fn(line);
@@ -101,7 +98,7 @@ inline std::vector<size_t> WrapPoints(std::wstring_view line, size_t width) {
         const size_t space = line.rfind(L' ', start + width - 1);
         const size_t text  = line.find_first_not_of(L" \t", start);
         const bool   word  = space != line.npos && space > start && text < space;
-        start = word ? space + 1 : start + width;
+        start              = word ? space + 1 : start + width;
         starts.push_back(start);
     }
     return starts;
@@ -118,7 +115,7 @@ inline std::vector<std::wstring> Split(std::wstring_view s, wchar_t delim) {
 }
 
 inline std::wstring Join(const std::vector<std::wstring>& parts,
-                         std::wstring_view separator) {
+                         std::wstring_view                separator) {
     std::wstring out;
     for (size_t i = 0; i < parts.size(); ++i) {
         if (i) out += separator;
@@ -131,8 +128,10 @@ inline std::wstring NormalizeCRLF(std::wstring_view s) {
     std::wstring out;
     out.reserve(s.size() + s.size() / 32);
     for (wchar_t c : s) {
-        if (c == L'\n')      out += L"\r\n";
-        else if (c != L'\r') out += c;
+        if (c == L'\n')
+            out += L"\r\n";
+        else if (c != L'\r')
+            out += c;
     }
     return out;
 }

@@ -20,8 +20,7 @@ int OpenLogWindow(const wchar_t* title, std::wstring query,
             return 1;
         }
         if (lr.count == 0) return 0;
-        return ShowLogWindow(repo, std::move(query), std::move(logArgs),
-                             std::move(lr));
+        return ShowLogWindow(repo, std::move(query), std::move(logArgs), std::move(lr));
     });
 }
 

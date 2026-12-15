@@ -9,23 +9,22 @@ using namespace git_tools;
 
 namespace {
 
-constexpr wchar_t kTwoFiles[] =
-    L"diff --git a/src/a.cpp b/src/a.cpp\n"
-    L"index 1111111..2222222 100644\n"
-    L"--- a/src/a.cpp\n"
-    L"+++ b/src/a.cpp\n"
-    L"@@ -1,3 +1,4 @@\n"
-    L" first\n"
-    L"-second\n"
-    L"+second changed\n"
-    L"+inserted\n"
-    L" third\n"
-    L"diff --git a/new.txt b/new.txt\n"
-    L"new file mode 100644\n"
-    L"--- /dev/null\n"
-    L"+++ b/new.txt\n"
-    L"@@ -0,0 +1 @@\n"
-    L"+hello\n";
+constexpr wchar_t kTwoFiles[] = L"diff --git a/src/a.cpp b/src/a.cpp\n"
+                                L"index 1111111..2222222 100644\n"
+                                L"--- a/src/a.cpp\n"
+                                L"+++ b/src/a.cpp\n"
+                                L"@@ -1,3 +1,4 @@\n"
+                                L" first\n"
+                                L"-second\n"
+                                L"+second changed\n"
+                                L"+inserted\n"
+                                L" third\n"
+                                L"diff --git a/new.txt b/new.txt\n"
+                                L"new file mode 100644\n"
+                                L"--- /dev/null\n"
+                                L"+++ b/new.txt\n"
+                                L"@@ -0,0 +1 @@\n"
+                                L"+hello\n";
 
 }
 
@@ -99,8 +98,13 @@ TEST_CASE("LocateInDiff maps a diff line to the new file line") {
 
 TEST_CASE("MarkerWidths covers only hunk body lines") {
     const std::vector<std::wstring> lines = {
-        L"diff --git a/x b/x", L"--- a/x", L"+++ b/x", L"@@ -1 +1 @@",
-        L"-old", L"+new", L" same",
+        L"diff --git a/x b/x",
+        L"--- a/x",
+        L"+++ b/x",
+        L"@@ -1 +1 @@",
+        L"-old",
+        L"+new",
+        L" same",
     };
     CHECK(MarkerWidths(lines) == std::vector<size_t>{0, 0, 0, 0, 1, 1, 1});
 }

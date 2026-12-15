@@ -34,7 +34,7 @@ protected:
     bool HandleShortcut(const wxKeyEvent& event) { return RunShortcut(event, entries_); }
 
     virtual std::vector<MenuSection> Menus() = 0;
-    virtual void OnOptionsChanged() {}
+    virtual void                     OnOptionsChanged() {}
 
 private:
     void SyncMenus(bool opening);

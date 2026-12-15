@@ -26,11 +26,15 @@ namespace {
 
 bool IsCaretMoveKey(int key) {
     switch (key) {
-        case WXK_UP: case WXK_DOWN: case WXK_LEFT: case WXK_RIGHT:
-        case WXK_HOME: case WXK_END: case WXK_PAGEUP: case WXK_PAGEDOWN:
-            return true;
-        default:
-            return false;
+        case WXK_UP:
+        case WXK_DOWN:
+        case WXK_LEFT:
+        case WXK_RIGHT:
+        case WXK_HOME:
+        case WXK_END:
+        case WXK_PAGEUP:
+        case WXK_PAGEDOWN: return true;
+        default:           return false;
     }
 }
 
@@ -54,31 +58,31 @@ protected:
     void                     OnOptionsChanged() override;
 
 private:
-    bool   CaretXY(long& column, long& line) const;
-    long   CaretLine() const;
-    bool   CaretSource(SourcePos& pos) const;
-    size_t Hidden(size_t line) const;
-    bool   ToSource(long position, SourcePos& pos) const;
-    long   FromSource(const SourcePos& pos) const;
-    size_t SourceColumn(const SourcePos& pos, bool withMarkers) const;
-    bool   HasSelection() const;
-    MenuEntries CopyEntries();
-    MenuEntries EditorEntries();
-    void ShowDiffText();
-    void Rerender(bool markers, size_t wrapWidth);
-    void ToggleMarkers();
-    void GoHome();
-    void UpdateLineStatus(long line);
-    void CheckCaretLineAndPlay();
+    bool                CaretXY(long& column, long& line) const;
+    long                CaretLine() const;
+    bool                CaretSource(SourcePos& pos) const;
+    size_t              Hidden(size_t line) const;
+    bool                ToSource(long position, SourcePos& pos) const;
+    long                FromSource(const SourcePos& pos) const;
+    size_t              SourceColumn(const SourcePos& pos, bool withMarkers) const;
+    bool                HasSelection() const;
+    MenuEntries         CopyEntries();
+    MenuEntries         EditorEntries();
+    void                ShowDiffText();
+    void                Rerender(bool markers, size_t wrapWidth);
+    void                ToggleMarkers();
+    void                GoHome();
+    void                UpdateLineStatus(long line);
+    void                CheckCaretLineAndPlay();
     const std::wstring& FoldedText();
-    bool FindInDiff(bool forward);
-    void FindAgain(bool forward);
-    void OpenFindDialog();
-    bool EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
-    void OpenEditor(bool atLine);
-    void CopyText(bool withMarkers);
-    void ShowContextMenu(wxPoint at);
-    void OnKeyDown(wxKeyEvent& event);
+    bool                FindInDiff(bool forward);
+    void                FindAgain(bool forward);
+    void                OpenFindDialog();
+    bool                EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
+    void                OpenEditor(bool atLine);
+    void                CopyText(bool withMarkers);
+    void                ShowContextMenu(wxPoint at);
+    void                OnKeyDown(wxKeyEvent& event);
 
     std::wstring              diff_;
     std::wstring              workTree_;
@@ -142,15 +146,18 @@ DiffFrame::~DiffFrame() {
 std::vector<MenuSection> DiffFrame::Menus() {
     return {
         {L"&File", WithFileCommands(EditorEntries())},
-        {L"&Edit", AppendGroup(CopyEntries(), {
-            {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
-            {L"Find &next\tF3", [this] { FindAgain(true); }},
-            {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
-        })},
-        {L"&View", {
-            {L"Show + and - &markers\tCtrl+I", [this] { ToggleMarkers(); }, true, true,
-             markers_},
-        }},
+        {L"&Edit",
+         AppendGroup(CopyEntries(),
+         {
+                         {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
+                         {L"Find &next\tF3", [this] { FindAgain(true); }},
+                         {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
+                     })},
+        {L"&View",
+         {
+             {L"Show + and - &markers\tCtrl+I", [this] { ToggleMarkers(); }, true, true,
+              markers_},
+         }},
     };
 }
 
@@ -178,9 +185,9 @@ MenuEntries DiffFrame::EditorEntries() {
     std::wstring path;
     const bool   canEdit = EditableFileAtCaret(loc, path);
     return {
-        {L"Open &file in editor\tCtrl+E", [this] { OpenEditor(false); }, canEdit},
+        {L"Open &file in editor\tCtrl+E",               [this] { OpenEditor(false); }, canEdit},
         {L"Open editor on current &line\tCtrl+Shift+E", [this] { OpenEditor(true); },
-         canEdit},
+         canEdit                                                                              },
     };
 }
 
@@ -306,7 +313,7 @@ void DiffFrame::CheckCaretLineAndPlay() {
 
     if (static_cast<size_t>(line) >= layout_.size()) return;
     const std::wstring& source = source_[layout_[static_cast<size_t>(line)].source];
-    const wchar_t marker = source.empty() ? L' ' : source.front();
+    const wchar_t       marker = source.empty() ? L' ' : source.front();
     if (marker == L'+') {
         PlaySoundEffect(Sound::LineInserted);
     } else if (marker == L'-') {
@@ -344,16 +351,17 @@ bool DiffFrame::FindInDiff(bool forward) {
         return false;
     }
 
-    edit_->SetSelection(static_cast<long>(pos),
-                        static_cast<long>(pos + needle.size()));
+    edit_->SetSelection(static_cast<long>(pos), static_cast<long>(pos + needle.size()));
     lastLine_ = -1;
     UpdateLineStatus(CaretLine());
     return true;
 }
 
 void DiffFrame::FindAgain(bool forward) {
-    if (find_.what.empty()) OpenFindDialog();
-    else                    FindInDiff(forward);
+    if (find_.what.empty())
+        OpenFindDialog();
+    else
+        FindInDiff(forward);
 }
 
 void DiffFrame::OpenFindDialog() {
@@ -397,8 +405,8 @@ void DiffFrame::CopyText(bool withMarkers) {
                                     : withMarkers      ? 0
                                                        : Hidden(line);
         size_t end = line == last.line ? SourceColumn(last, withMarkers) : text.size();
-        begin = std::min(begin, text.size());
-        end   = std::clamp(end, begin, text.size());
+        begin      = std::min(begin, text.size());
+        end        = std::clamp(end, begin, text.size());
         if (line != first.line) out += L'\n';
         out.append(text, begin, end - begin);
     }
