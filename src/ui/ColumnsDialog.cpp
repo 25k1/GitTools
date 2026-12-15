@@ -38,9 +38,9 @@ constexpr MoveCommand kMoves[] = {
 
 class ColumnsDialog : public wxDialog {
 public:
-    explicit ColumnsDialog(wxWindow* owner);
+    ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts);
 
-    bool SaveChanges();
+    std::vector<ColumnLayout> Layouts();
 
 private:
     void ShowSet(size_t index);
@@ -51,18 +51,16 @@ private:
     void OnListShortcut(wxKeyEvent& event);
 
     std::span<const ColumnSet* const> sets_;
-    std::vector<ColumnLayout>         saved_;
     std::vector<ColumnLayout>         layouts_;
     size_t                            current_ = 0;
     wxChoice*                         choice_  = nullptr;
     CheckList*                        list_    = nullptr;
 };
 
-ColumnsDialog::ColumnsDialog(wxWindow* owner)
-    : wxDialog(owner, wxID_ANY, L"Configure columns"), sets_(ColumnSets()) {
-    for (const ColumnSet* set : sets_) saved_.push_back(LoadColumnLayout(*set));
-    layouts_ = saved_;
-
+ColumnsDialog::ColumnsDialog(wxWindow* owner, std::vector<ColumnLayout> layouts)
+    : wxDialog(owner, wxID_ANY, L"Configure columns"),
+      sets_(ColumnSets()),
+      layouts_(std::move(layouts)) {
     const int gap = FromDIP(8);
 
     auto* choiceLabel = new wxStaticText(this, wxID_ANY, L"&List:");
@@ -105,15 +103,9 @@ ColumnsDialog::ColumnsDialog(wxWindow* owner)
     list_->SetFocus();
 }
 
-bool ColumnsDialog::SaveChanges() {
+std::vector<ColumnLayout> ColumnsDialog::Layouts() {
     CaptureChecks();
-    bool changed = false;
-    for (size_t i = 0; i < sets_.size(); ++i) {
-        if (layouts_[i] == saved_[i]) continue;
-        SaveColumnLayout(*sets_[i], layouts_[i]);
-        changed = true;
-    }
-    return changed;
+    return layouts_;
 }
 
 void ColumnsDialog::ShowSet(size_t index) {
@@ -200,9 +192,11 @@ void ColumnsDialog::OnListShortcut(wxKeyEvent& event) {
 
 }
 
-bool ShowColumnsDialog(wxWindow* owner) {
-    ColumnsDialog dialog(owner);
-    return dialog.ShowModal() == wxID_OK && dialog.SaveChanges();
+bool ShowColumnsDialog(wxWindow* owner, std::vector<ColumnLayout>& layouts) {
+    ColumnsDialog dialog(owner, layouts);
+    if (dialog.ShowModal() != wxID_OK) return false;
+    layouts = dialog.Layouts();
+    return true;
 }
 
 }

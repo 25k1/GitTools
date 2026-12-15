@@ -14,6 +14,7 @@ namespace git_tools {
 struct ChangesDiff {
     std::wstring text;
     std::wstring origin;
+    std::wstring error;
 };
 
 class ChangeList : public VirtualList {

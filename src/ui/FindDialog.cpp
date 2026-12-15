@@ -40,8 +40,11 @@ bool ShowFindDialog(wxWindow* owner, FindParams& params) {
 
     std::wstring text = what->GetValue().ToStdWstring();
     if (text.empty()) return false;
-    params.what      = std::move(text);
-    params.matchCase = matchCase->GetValue();
+    params.what = std::move(text);
+    if (const bool match = matchCase->GetValue(); match != params.matchCase) {
+        params.matchCase = match;
+        ConfigSetBool(kMatchCaseKey, match);
+    }
     if (const bool wrap = wrapAround->GetValue(); wrap != params.wrapAround) {
         params.wrapAround = wrap;
         ConfigSetBool(kWrapAroundKey, wrap);

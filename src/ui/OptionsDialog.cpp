@@ -4,6 +4,7 @@
 
 #include "ui/OptionsDialog.hpp"
 
+#include "ui/Announce.hpp"
 #include "ui/App.hpp"
 #include "ui/ColumnsDialog.hpp"
 #include "ui/Widgets.hpp"
@@ -66,15 +67,16 @@ bool ShowOptionsDialog(wxWindow* owner) {
         };
     };
 
-    auto* editor     = labeled(grid, L"&Editor path:", [&dialog] {
+    auto*              editor = labeled(grid, L"&Editor path:", [&dialog] {
         return new wxTextCtrl(&dialog, wxID_ANY, ConfigGet(kEditorKey));
     }, true);
-    auto* editorHelp = new wxStaticText(
-        &dialog, wxID_ANY,
+    const std::wstring editorHelpText =
         L"Editor for Edit file: path, optionally followed by arguments. "
         L"Quote the path if it contains spaces. %1 is replaced by the file "
         L"path (appended if absent), %L by the line number. Notepad++ gets "
-        L"-n<line> automatically.");
+        L"-n<line> automatically.";
+    auto* editorHelp = new wxStaticText(&dialog, wxID_ANY, editorHelpText);
+    SetAccessibleDescription(editor, editorHelpText);
     grid->AddSpacer(0);
     grid->Add(editorHelp, 0, wxEXPAND);
     auto* debounce = labeled(grid, L"De&bounce for commit details (ms, 0 = off):",
@@ -95,10 +97,10 @@ bool ShowOptionsDialog(wxWindow* owner) {
                                      L"(sets pager.diff in the global git config)",
                                      diffViewerWas);
 
-    bool  columnsChanged = false;
-    auto* columns        = new wxButton(&dialog, wxID_ANY, L"Configure &columns...");
-    columns->Bind(wxEVT_BUTTON, [&dialog, &columnsChanged](wxCommandEvent&) {
-        if (ShowColumnsDialog(&dialog)) columnsChanged = true;
+    std::vector<ColumnLayout> layouts = LoadColumnLayouts();
+    auto* columns = new wxButton(&dialog, wxID_ANY, L"Configure &columns...");
+    columns->Bind(wxEVT_BUTTON, [&dialog, &layouts](wxCommandEvent&) {
+        ShowColumnsDialog(&dialog, layouts);
     });
 
     size_t                         selectedDevice = 0;
@@ -142,7 +144,7 @@ bool ShowOptionsDialog(wxWindow* owner) {
     editor->SetFocus();
     editor->SelectAll();
 
-    if (dialog.ShowModal() != wxID_OK) return columnsChanged;
+    if (dialog.ShowModal() != wxID_OK) return false;
 
     const int choice = device->GetSelection();
     ConfigSet(kEditorKey, editor->GetValue().ToStdWstring());
@@ -151,6 +153,7 @@ bool ShowOptionsDialog(wxWindow* owner) {
     ConfigSetBool(kDiffMarkersKey, diffMarkers->GetValue());
     ConfigSetInt(kDebounceKey, debounce->GetValue());
     ConfigSetInt(kLineWrapKey, wrap->GetValue());
+    SaveColumnLayouts(layouts);
     if (diffViewer->GetValue() != diffViewerWas &&
         !SetDiffViewer(diffViewer->GetValue())) {
         ShowError(owner, L"Options",

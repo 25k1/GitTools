@@ -64,4 +64,8 @@ void SaveColumnLayout(const ColumnSet& set, const ColumnLayout& layout);
 
 bool AnyColumnShown(const ColumnLayout& layout);
 
+std::vector<ColumnLayout> LoadColumnLayouts();
+
+bool SaveColumnLayouts(const std::vector<ColumnLayout>& layouts);
+
 }

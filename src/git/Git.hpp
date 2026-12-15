@@ -1,6 +1,7 @@
 #pragma once
 
 #include "git/CommitStore.hpp"
+#include "git/Parsers.hpp"
 #include "git/Process.hpp"
 #include "git/Types.hpp"
 #include "util/Encoding.hpp"
@@ -9,6 +10,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <expected>
 #include <functional>
 #include <memory>
 #include <mutex>
@@ -133,11 +135,6 @@ struct CommitListResult {
 CommitListResult StartCommitLog(const std::vector<std::wstring>& logArgs,
                                 const std::wstring& cwd, size_t first = kCommitPage);
 
-struct CommitStat {
-    int insertions = 0;
-    int deletions  = 0;
-};
-
 class CommitStatsLoader {
 public:
     CommitStatsLoader(const std::vector<std::wstring>& logArgs, const std::wstring& cwd);
@@ -210,9 +207,9 @@ private:
 
 std::wstring LoadCommitMessage(const std::wstring& sha, const std::wstring& cwd);
 
-std::wstring LoadFilesDiff(const std::wstring&              sha,
-                           const std::vector<std::wstring>& paths,
-                           const std::wstring&              cwd);
+std::expected<std::wstring, std::wstring> LoadFilesDiff(
+    const std::wstring& sha, const std::vector<std::wstring>& paths,
+    const std::wstring& cwd);
 
 struct BranchListResult {
     std::vector<Branch> branches;

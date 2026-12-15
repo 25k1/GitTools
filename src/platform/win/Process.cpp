@@ -65,7 +65,8 @@ struct InheritList {
 }
 
 void KillProcess(ProcessId process) {
-    TerminateProcess(reinterpret_cast<HANDLE>(process), 1);
+    const HANDLE handle = reinterpret_cast<HANDLE>(process);
+    if (!TerminateJobObject(handle, 1)) TerminateProcess(handle, 1);
 }
 
 ProcessResult RunProcess(const std::wstring&              executable,
@@ -108,7 +109,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
     std::wstring cmdLine = BuildCommandLine(executable, args);
     LPCWSTR      cwdPtr  = cwd.empty() ? nullptr : cwd.c_str();
 
-    DWORD       flags = CREATE_UNICODE_ENVIRONMENT;
+    DWORD       flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED;
     InheritList inherit;
     if (stdio == StdioMode::Capture) {
         flags |= CREATE_NO_WINDOW;
@@ -128,8 +129,13 @@ ProcessResult RunProcess(const std::wstring&              executable,
     }
     result.started = true;
 
-    if (cancel && !cancel->Attach(reinterpret_cast<ProcessId>(pi.hProcess))) {
-        TerminateProcess(pi.hProcess, 1);
+    HANDLE job = CreateJobObjectW(nullptr, nullptr);
+    if (job && !AssignProcessToJobObject(job, pi.hProcess)) CloseOwned(job);
+    ResumeThread(pi.hThread);
+
+    const HANDLE tree = job ? job : pi.hProcess;
+    if (cancel && !cancel->Attach(reinterpret_cast<ProcessId>(tree))) {
+        KillProcess(reinterpret_cast<ProcessId>(tree));
     }
 
     if (stdio == StdioMode::Capture) {
@@ -164,6 +170,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
     GetExitCodeProcess(pi.hProcess, &exitCode);
     result.exitCode = static_cast<int>(exitCode);
 
+    CloseOwned(job);
     CloseHandle(pi.hProcess);
     CloseHandle(pi.hThread);
 

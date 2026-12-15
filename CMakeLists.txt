@@ -285,6 +285,7 @@ add_library(gittools_core OBJECT
     src/git/Config.cpp
     src/git/Diff.cpp
     src/git/Git.cpp
+    src/git/Parsers.cpp
     src/git/Transcript.cpp
     ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
     ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
@@ -616,6 +617,7 @@ if(WIN32)
     target_link_libraries(gittools PRIVATE
         shell32
         advapi32
+        ole32
         oleaut32
         uiautomationcore
     )

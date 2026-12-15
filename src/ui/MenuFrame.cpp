@@ -22,7 +22,7 @@ MenuFrame::MenuFrame(wxWindow* parent, const std::wstring& title, const wxSize& 
                   (parent ? wxFRAME_FLOAT_ON_PARENT | wxFRAME_NO_TASKBAR : 0)) {
     SetSize(FromDIP(size));
     Bind(wxEVT_MENU, [this](wxCommandEvent& event) {
-        if (!RunMenuEntry(entries_, event.GetId() - kFirstMenuId)) event.Skip();
+        if (!RunCurrentEntry(event.GetId() - kFirstMenuId)) event.Skip();
     });
     for (const auto type : {wxEVT_MENU_OPEN, wxEVT_MENU_CLOSE}) {
         Bind(type, [this, open = type == wxEVT_MENU_OPEN](wxMenuEvent& event) {
@@ -76,6 +76,15 @@ void MenuFrame::BuildMenus() {
         entries_.insert(entries_.end(), section.entries.begin(), section.entries.end());
     }
     SetMenuBar(bar);
+}
+
+bool MenuFrame::RunCurrentEntry(int index) {
+    if (index < 0 || static_cast<size_t>(index) >= entries_.size()) return false;
+    MenuEntries current;
+    for (MenuSection& section : Menus()) {
+        current.insert(current.end(), section.entries.begin(), section.entries.end());
+    }
+    return RunMenuEntry(current, index);
 }
 
 void MenuFrame::SyncMenus(bool opening) {

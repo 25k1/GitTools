@@ -71,7 +71,8 @@ wxMenu* BuildMenu(std::span<const MenuEntry> entries, int firstId) {
 
 bool RunMenuEntry(std::span<const MenuEntry> entries, int index) {
     if (index < 0 || static_cast<size_t>(index) >= entries.size() ||
-        !entries[static_cast<size_t>(index)].action) {
+        !entries[static_cast<size_t>(index)].action ||
+        !entries[static_cast<size_t>(index)].enabled) {
         return false;
     }
     const std::function<void()> action = entries[static_cast<size_t>(index)].action;
@@ -79,13 +80,15 @@ bool RunMenuEntry(std::span<const MenuEntry> entries, int index) {
     return true;
 }
 
-bool RunShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
+int FindShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
     for (size_t i = 0; i < entries.size(); ++i) {
-        if (MatchesShortcut(event, entries[i])) {
-            return RunMenuEntry(entries, static_cast<int>(i));
-        }
+        if (MatchesShortcut(event, entries[i])) return static_cast<int>(i);
     }
-    return false;
+    return -1;
+}
+
+bool RunShortcut(const wxKeyEvent& event, std::span<const MenuEntry> entries) {
+    return RunMenuEntry(entries, FindShortcut(event, entries));
 }
 
 void ShowPopupMenu(wxWindow* owner, const wxPoint& at,

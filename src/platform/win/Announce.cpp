@@ -1,6 +1,7 @@
 #include "ui/Announce.hpp"
 
 #include <windows.h>
+#include <oleacc.h>
 #include <oleauto.h>
 #include <uiautomation.h>
 
@@ -13,6 +14,10 @@ namespace git_tools {
 namespace {
 
 constexpr wchar_t kClassName[] = L"GitToolsAnnouncer";
+
+constexpr GUID kDescriptionProp = {
+    0x4d48dfe4, 0xbd3f, 0x491f, {0xa6, 0x48, 0x49, 0x2d, 0x6f, 0x20, 0xc5, 0x88}
+};
 
 constexpr int kNotificationKindActionCompleted           = 2;
 constexpr int kNotificationProcessingImportantMostRecent = 1;
@@ -172,6 +177,39 @@ void Announce(wxWindow* window, const std::wstring& text) {
           kNotificationProcessingImportantMostRecent, message, activity);
     SysFreeString(activity);
     SysFreeString(message);
+}
+
+namespace {
+
+template <typename F>
+void WithPropServices(F&& f) {
+    const HRESULT     init     = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+    IAccPropServices* services = nullptr;
+    if (SUCCEEDED(CoCreateInstance(__uuidof(CAccPropServices), nullptr,
+                                   CLSCTX_INPROC_SERVER, IID_PPV_ARGS(&services)))) {
+        f(services);
+        services->Release();
+    }
+    if (SUCCEEDED(init)) CoUninitialize();
+}
+
+}
+
+void SetAccessibleDescription(wxWindow* window, const std::wstring& text) {
+    const HWND hwnd = window ? static_cast<HWND>(window->GetHWND()) : nullptr;
+    if (!hwnd) return;
+    WithPropServices([&](IAccPropServices* services) {
+        services->SetHwndPropStr(hwnd, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF,
+                                 kDescriptionProp, text.c_str());
+    });
+    window->Bind(wxEVT_DESTROY, [window, hwnd](wxWindowDestroyEvent& event) {
+        event.Skip();
+        if (event.GetEventObject() != window) return;
+        WithPropServices([&](IAccPropServices* services) {
+            services->ClearHwndProps(hwnd, static_cast<DWORD>(OBJID_CLIENT), CHILDID_SELF,
+                                     &kDescriptionProp, 1);
+        });
+    });
 }
 
 }
