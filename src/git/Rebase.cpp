@@ -131,7 +131,11 @@ std::vector<TodoItem> ParseTodo(std::wstring_view text) {
         }
         const size_t gap = rest.find(L' ');
         item.sha         = rest.substr(0, gap);
-        if (gap != std::wstring_view::npos) item.subject = rest.substr(gap + 1);
+        if (gap != std::wstring_view::npos) {
+            std::wstring_view subject = rest.substr(gap + 1);
+            if (subject.starts_with(L"# ")) subject.remove_prefix(2);
+            item.subject = subject;
+        }
         items.push_back(std::move(item));
     });
     return items;

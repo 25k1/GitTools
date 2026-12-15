@@ -33,7 +33,7 @@ TodoItem Item(TodoAction action, const wchar_t* sha, const wchar_t* message) {
 
 TEST_CASE("rebase todo lines are parsed into actions and kept lines") {
     const std::vector<TodoItem> items = ParseTodo(L"pick 1111111 first one\n"
-                                                  L"  s 2222222 second\r\n"
+                                                  L"  s 2222222 # second\r\n"
                                                   L"# comment\n"
                                                   L"\n"
                                                   L"fixup -C 3333333 third\n"
@@ -46,6 +46,7 @@ TEST_CASE("rebase todo lines are parsed into actions and kept lines") {
     CHECK(items[0].sha == L"1111111");
     CHECK(items[0].subject == L"first one");
     CHECK(items[1].action == TodoAction::Squash);
+    CHECK(items[1].subject == L"second");
     CHECK(items[2].action == TodoAction::Other);
     CHECK(items[2].raw == L"fixup -C 3333333 third");
     CHECK(items[3].action == TodoAction::Other);

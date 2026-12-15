@@ -23,6 +23,7 @@ public:
         Git({L"config", L"user.name", L"Test User"});
         Git({L"config", L"user.email", L"test@example.com"});
         Git({L"config", L"commit.gpgsign", L"false"});
+        Git({L"config", L"core.autocrlf", L"false"});
     }
 
     ~TempRepo() {
