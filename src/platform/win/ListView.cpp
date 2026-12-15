@@ -109,6 +109,15 @@ void VirtualList::SelectOnly(long row) {
     SelectOnlyRow(this, row);
 }
 
+void VirtualList::SelectRows(const std::vector<long>& rows) {
+    if (rows.empty()) return;
+    SetItemState(-1, 0, wxLIST_STATE_SELECTED);
+    for (long row : rows) {
+        if (row >= 0 && row < GetItemCount()) Select(row);
+    }
+    Focus(rows.front());
+}
+
 void VirtualList::SelectAllRows() {
     SetItemState(-1, wxLIST_STATE_SELECTED, wxLIST_STATE_SELECTED);
 }

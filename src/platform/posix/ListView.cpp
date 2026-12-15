@@ -132,6 +132,21 @@ void VirtualList::SelectOnly(long row) {
     if (selected_) selected_();
 }
 
+void VirtualList::SelectRows(const std::vector<long>& rows) {
+    wxDataViewItemArray items;
+    for (long row : rows) {
+        if (row >= 0 && static_cast<size_t>(row) < model_->GetCount()) {
+            items.Add(model_->GetItem(static_cast<unsigned>(row)));
+        }
+    }
+    if (items.empty()) return;
+    UnselectAll();
+    SetSelections(items);
+    SetCurrentItem(items[0]);
+    EnsureVisible(items[0]);
+    if (selected_) selected_();
+}
+
 void VirtualList::SelectAllRows() {
     SelectAll();
 }

@@ -618,7 +618,9 @@ add_executable(gittools
     src/ui/FormDialog.cpp
     src/ui/ListView.cpp
     src/ui/MessageEditor.cpp
+    src/ui/LogTopRows.cpp
     src/ui/LogWindow.cpp
+    src/ui/LogWorkTree.cpp
     src/ui/MenuFrame.cpp
     src/ui/OptionsDialog.cpp
     src/ui/RebaseWindow.cpp

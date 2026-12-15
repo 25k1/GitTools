@@ -41,6 +41,7 @@ public:
     long              SelectedRow() const;
     std::vector<long> SelectedRows() const;
     void              SelectOnly(long row);
+    void              SelectRows(const std::vector<long>& rows);
     void              SelectAllRows();
 
     void WhenSelected(std::function<void()> fn) { selected_ = std::move(fn); }
