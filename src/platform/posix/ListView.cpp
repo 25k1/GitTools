@@ -170,7 +170,18 @@ CheckList::CheckList(wxWindow* parent, const wxSize& size)
     gtk_tree_view_set_enable_search(GTK_TREE_VIEW(GtkGetTreeView()), FALSE);
     AppendToggleColumn(L"Shown", wxDATAVIEW_CELL_ACTIVATABLE, FromDIP(40));
     AppendTextColumn(L"Column", wxDATAVIEW_CELL_INERT, size.x - FromDIP(48));
+    Bind(wxEVT_DATAVIEW_ITEM_CONTEXT_MENU, [this](wxDataViewEvent& event) {
+        if (!event.GetItem().IsOk()) return;
+        const wxPoint at = event.GetPosition();
+        OpenContextMenu(at == wxDefaultPosition ? wxPoint(0, 0) : at);
+    });
     Bind(wxEVT_KEY_DOWN, [this](wxKeyEvent& event) {
+        if (IsKey(event, WXK_MENU) || IsKey(event, WXK_F10, wxMOD_SHIFT)) {
+            const wxDataViewItem item = GetSelection();
+            const wxRect         rect = item.IsOk() ? GetItemRect(item) : wxRect();
+            OpenContextMenu(rect.IsEmpty() ? wxPoint(0, 0) : rect.GetBottomLeft());
+            return;
+        }
         const long row = SelectedRow();
         if (!IsKey(event, WXK_SPACE) || row < 0) {
             event.Skip();
@@ -209,6 +220,10 @@ long CheckList::SelectedRow() const {
 void CheckList::SelectOnly(long row) {
     const wxDataViewItem item = RowToItem(static_cast<int>(row));
     if (item.IsOk()) SelectOnlyItem(this, item);
+}
+
+size_t CheckList::RowCount() const {
+    return static_cast<size_t>(GetItemCount());
 }
 
 }

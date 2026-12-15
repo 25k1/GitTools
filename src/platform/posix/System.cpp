@@ -154,6 +154,18 @@ std::wstring WriteTempFile(std::string_view bytes) {
     return {};
 }
 
+bool WriteFileBytes(const std::wstring& path, std::string_view bytes) {
+    const UniqueFd fd(
+        open(WideToUtf8(path).c_str(), O_WRONLY | O_CREAT | O_TRUNC | O_CLOEXEC, 0666));
+    if (!fd) {
+        lastError = errno;
+        return false;
+    }
+    if (WriteAll(fd.Get(), bytes)) return true;
+    lastError = errno ? errno : EIO;
+    return false;
+}
+
 void RemoveFile(const std::wstring& path) {
     unlink(WideToUtf8(path).c_str());
 }

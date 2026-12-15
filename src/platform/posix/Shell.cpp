@@ -1,6 +1,7 @@
 #include "ui/Shell.hpp"
 
 #include "git/Config.hpp"
+#include "git/Process.hpp"
 #include "util/Encoding.hpp"
 #include "util/System.hpp"
 #include "util/Text.hpp"
@@ -173,6 +174,12 @@ bool OpenWithEditor(const std::wstring& path, int line) {
         }
     }
     return SpawnDetachedProcess(L"", editor, args);
+}
+
+bool MoveToTrash(const std::wstring& path) {
+    const std::wstring gio = FindInPath(L"gio");
+    if (gio.empty()) return false;
+    return RunProcess(gio, {L"trash", L"--", path}, L"").ok();
 }
 
 }

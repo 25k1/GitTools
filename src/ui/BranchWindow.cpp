@@ -9,6 +9,7 @@
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogWindow.hpp"
+#include "ui/RebaseWindow.hpp"
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 
@@ -113,6 +114,7 @@ public:
 
 protected:
     std::vector<MenuSection> Menus() override;
+    void                     OnRepositoryChanged() override { Reload(); }
 
 private:
     const RefInfo* SelectedRef() const;
@@ -134,6 +136,7 @@ private:
 
     void Checkout();
     void OpenLog();
+    void RebaseOnto();
     void NewBranch();
     void NewTag();
     void DeleteSelected();
@@ -217,10 +220,12 @@ MenuEntries BranchFrame::ActionEntries() {
     });
     entries.insert(entries.end(),
                    {
-                       {L"Show &log\tCtrl+L",      [this] { OpenLog(); },   r != nullptr},
+                       {L"Show &log\tCtrl+L",                           [this] { OpenLog(); },   r != nullptr},
+                       {L"&Rebase current branch onto this...\tCtrl+R",
+                        [this] { RebaseOnto(); },                                                other       },
                        kMenuSeparator,
-                       {L"&New branch...\tCtrl+N", [this] { NewBranch(); }, r != nullptr},
-                       {L"New &tag...\tCtrl+T",    [this] { NewTag(); },    r != nullptr},
+                       {L"&New branch...\tCtrl+N",                      [this] { NewBranch(); }, r != nullptr},
+                       {L"New &tag...\tCtrl+T",                         [this] { NewTag(); },    r != nullptr},
     });
     const MenuEntries remove = ScopedTo(
         list_, {
@@ -382,6 +387,16 @@ void BranchFrame::OpenLog() {
         }
         ShowLogWindow(params_.repo, query, args, std::move(*log));
     });
+}
+
+void BranchFrame::RebaseOnto() {
+    const RefInfo* r = SelectedRef();
+    if (!r || r->isCurrent) return;
+    RebaseWindowParams params;
+    params.repo             = params_.repo;
+    params.options.upstream = r->ref;
+    params.description      = L"onto " + r->name;
+    ShowRebaseWindow(params);
 }
 
 void BranchFrame::NewBranch() {

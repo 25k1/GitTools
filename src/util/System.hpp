@@ -29,6 +29,8 @@ std::string ReadFileBytes(const std::wstring& path);
 
 std::wstring WriteTempFile(std::string_view bytes);
 
+bool WriteFileBytes(const std::wstring& path, std::string_view bytes);
+
 void RemoveFile(const std::wstring& path);
 
 void UseUtf8Console();

@@ -56,9 +56,17 @@ enum BranchColumn {
     kBranchColumnCount,
 };
 
+enum TodoColumn {
+    kTodoAction,
+    kTodoSubject,
+    kTodoHash,
+    kTodoColumnCount,
+};
+
 extern const ColumnSet kCommitColumns;
 extern const ColumnSet kChangeColumns;
 extern const ColumnSet kBranchColumns;
+extern const ColumnSet kTodoColumns;
 
 std::span<const ColumnSet* const> ColumnSets();
 

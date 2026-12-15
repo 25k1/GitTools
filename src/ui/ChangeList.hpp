@@ -31,10 +31,15 @@ public:
     MenuEntries FileEntries();
     MenuEntries EditEntries();
 
-private:
-    std::wstring        Cell(long row, long column) const;
     std::vector<size_t> SelectedChangeRows() const;
-    std::wstring        SelectedFilePath() const;
+
+    void WithContextEntries(std::function<MenuEntries()> extra) {
+        extra_ = std::move(extra);
+    }
+
+private:
+    std::wstring Cell(long row, long column) const;
+    std::wstring SelectedFilePath() const;
 
     void OpenDiff();
     void RevealSelectedFile();
@@ -42,9 +47,10 @@ private:
     void CopyPaths(bool full);
     void ShowContextMenu(const wxPoint& at);
 
-    std::wstring            workTree_;
-    DiffSource              source_;
-    std::vector<FileChange> changes_;
+    std::wstring                 workTree_;
+    DiffSource                   source_;
+    std::vector<FileChange>      changes_;
+    std::function<MenuEntries()> extra_;
 };
 
 }

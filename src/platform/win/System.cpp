@@ -153,6 +153,12 @@ std::wstring WriteTempFile(std::string_view bytes) {
     return path;
 }
 
+bool WriteFileBytes(const std::wstring& path, std::string_view bytes) {
+    UniqueFileHandle file(CreateFileW(path.c_str(), GENERIC_WRITE, 0, nullptr,
+                                      CREATE_ALWAYS, FILE_ATTRIBUTE_NORMAL, nullptr));
+    return file && WriteAll(file.Get(), bytes);
+}
+
 void RemoveFile(const std::wstring& path) {
     DeleteFileW(path.c_str());
 }

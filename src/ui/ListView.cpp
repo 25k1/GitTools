@@ -29,6 +29,10 @@ void VirtualList::OpenContextMenu(std::optional<wxPoint> at) {
     if (contextMenu_ && at) contextMenu_(*at);
 }
 
+void CheckList::OpenContextMenu(const wxPoint& at) {
+    if (contextMenu_ && SelectedRow() >= 0) contextMenu_(at);
+}
+
 void ApplyColumnLayoutEverywhere() {
     for (VirtualList* list : OpenLists()) list->ApplyColumnLayout();
 }

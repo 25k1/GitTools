@@ -82,6 +82,9 @@ bool ShowOptionsDialog(wxWindow* owner) {
     auto* diffMarkers = dialog.AddCheck(L"Show + and - &indicators in the diff viewer "
                                         L"(Ctrl+I)",
                                         ConfigGetBool(kDiffMarkersKey, true));
+    auto* letterNav   = dialog.AddCheck(L"&Letters move between rows in rebase lists "
+                                        L"(off: P, R, E, S, F and D set the action)",
+                                        ConfigGetBool(kLetterNavKey, true));
     const bool diffViewerWas = DiffViewerInstalled();
     auto*      diffViewer    = dialog.AddCheck(L"Open git diff output in &gittools "
                                                L"(sets pager.diff in the global git config)",
@@ -131,6 +134,7 @@ bool ShowOptionsDialog(wxWindow* owner) {
     ConfigSetInt(kSoundVolumeKey, volume->GetValue());
     ConfigSetBool(kUnloadFarCommitsKey, unloadFar->GetValue());
     ConfigSetBool(kDiffMarkersKey, diffMarkers->GetValue());
+    ConfigSetBool(kLetterNavKey, letterNav->GetValue());
     ConfigSetInt(kDebounceKey, debounce->GetValue());
     ConfigSetInt(kStatsWaitKey, statsWait->GetValue());
     ConfigSetInt(kLineWrapKey, wrap->GetValue());

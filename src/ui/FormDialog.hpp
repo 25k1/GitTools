@@ -5,6 +5,7 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 class wxBoxSizer;
 class wxCheckBox;
@@ -39,6 +40,7 @@ public:
     void Add(wxSizer* item, int proportion = 0, bool expand = false);
 
     void CheckBeforeOk(std::function<bool()> check);
+    void AcceptOnCtrlEnter();
 
     [[nodiscard]] bool Run(wxWindow* focus);
 
@@ -56,5 +58,14 @@ using TextCheck = std::function<std::wstring(const std::wstring& text)>;
                                                   const wchar_t*      label,
                                                   const std::wstring& initial,
                                                   const TextCheck&    problem);
+
+[[nodiscard]] std::optional<std::wstring> AskMessage(wxWindow*           owner,
+                                                     const std::wstring& title,
+                                                     const wchar_t*      label,
+                                                     const std::wstring& initial);
+
+[[nodiscard]] std::optional<size_t> AskChoice(wxWindow* owner, const wchar_t* title,
+                                              const wchar_t*                   label,
+                                              const std::vector<std::wstring>& options);
 
 }

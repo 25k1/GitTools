@@ -2,8 +2,10 @@
 
 #include "ui/App.hpp"
 #include "ui/Widgets.hpp"
+#include "util/Text.hpp"
 
 #include <wx/checkbox.h>
+#include <wx/choice.h>
 #include <wx/sizer.h>
 #include <wx/stattext.h>
 #include <wx/textctrl.h>
@@ -71,12 +73,56 @@ void FormDialog::CheckBeforeOk(std::function<bool()> check) {
     }, wxID_OK);
 }
 
+void FormDialog::AcceptOnCtrlEnter() {
+    Bind(wxEVT_CHAR_HOOK, [this](wxKeyEvent& event) {
+        if (!IsKey(event, WXK_RETURN, wxMOD_CONTROL) &&
+            !IsKey(event, WXK_NUMPAD_ENTER, wxMOD_CONTROL)) {
+            event.Skip();
+            return;
+        }
+        wxCommandEvent ok(wxEVT_BUTTON, wxID_OK);
+        ok.SetEventObject(this);
+        ProcessWindowEvent(ok);
+    });
+}
+
 bool FormDialog::Run(wxWindow* focus) {
     sizer_->Add(CreateStdDialogButtonSizer(wxOK | wxCANCEL), 0, wxEXPAND | wxALL, gap_);
     SetSizerAndFit(sizer_);
     CentreOnParent();
     if (focus) focus->SetFocus();
     return ShowModal() == wxID_OK;
+}
+
+std::optional<std::wstring> AskMessage(wxWindow* owner, const std::wstring& title,
+                                       const wchar_t*      label,
+                                       const std::wstring& initial) {
+    FormDialog dialog(owner, title);
+    dialog.Add(dialog.NewLabel(label));
+    auto* edit = new wxTextCtrl(&dialog, wxID_ANY, initial, wxDefaultPosition,
+                                dialog.FromDIP(wxSize(520, 220)), wxTE_MULTILINE);
+    dialog.Add(edit, 1, true);
+    dialog.AcceptOnCtrlEnter();
+    dialog.CheckBeforeOk([&] {
+        if (!Trim(edit->GetValue().ToStdWstring()).empty()) return true;
+        ShowError(&dialog, title, L"Enter a commit message.");
+        edit->SetFocus();
+        return false;
+    });
+    if (!dialog.Run(edit)) return std::nullopt;
+    return Trim(edit->GetValue().ToStdWstring());
+}
+
+std::optional<size_t> AskChoice(wxWindow* owner, const wchar_t* title,
+                                const wchar_t*                   label,
+                                const std::vector<std::wstring>& options) {
+    FormDialog dialog(owner, title);
+    auto*      choice = dialog.AddLabeled(
+        label, [](wxWindow* parent) { return new wxChoice(parent, wxID_ANY); });
+    for (const std::wstring& option : options) choice->Append(option);
+    if (!options.empty()) choice->SetSelection(0);
+    if (!dialog.Run(choice) || choice->GetSelection() < 0) return std::nullopt;
+    return static_cast<size_t>(choice->GetSelection());
 }
 
 std::optional<std::wstring> AskText(wxWindow* owner, const wchar_t* title,

@@ -285,9 +285,12 @@ add_library(gittools_core OBJECT
     src/git/Compression.cpp
     src/git/Config.cpp
     src/git/Diff.cpp
+    src/git/EditorFile.cpp
     src/git/Git.cpp
     src/git/Parsers.cpp
+    src/git/Rebase.cpp
     src/git/Transcript.cpp
+    src/git/WorkTree.cpp
     ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
     ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
     ${GITTOOLS_PLATFORM_DIR}/Process.cpp
@@ -572,28 +575,36 @@ add_executable(gittools
     src/audio/Audio.cpp
     src/cli/Alias.cpp
     src/cli/Branches.cpp
+    src/cli/Commit.cpp
     src/cli/Detached.cpp
     src/cli/DiffView.cpp
+    src/cli/Editor.cpp
     src/cli/Dispatch.cpp
     src/cli/Log.cpp
     src/cli/PullLog.cpp
+    src/cli/Rebase.cpp
     src/ui/App.cpp
     src/ui/BackgroundTask.cpp
     src/ui/BranchWindow.cpp
     src/ui/ChangeList.cpp
     src/ui/Columns.cpp
     src/ui/ColumnsDialog.cpp
+    src/ui/CommitWindow.cpp
+    src/ui/ConflictWindow.cpp
     src/ui/FilterDialog.cpp
     src/ui/DiffListWindow.cpp
     src/ui/DiffWindow.cpp
     src/ui/FindDialog.cpp
     src/ui/FormDialog.cpp
     src/ui/ListView.cpp
+    src/ui/MessageEditor.cpp
     src/ui/LogWindow.cpp
     src/ui/MenuFrame.cpp
     src/ui/OptionsDialog.cpp
+    src/ui/RebaseWindow.cpp
     src/ui/ToolFrame.cpp
     src/ui/Widgets.cpp
+    src/ui/WorkTreeActions.cpp
     "${GITTOOLS_GENERATED_DIR}/Sounds.cpp"
 )
 

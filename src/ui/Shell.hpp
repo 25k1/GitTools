@@ -18,4 +18,6 @@ bool RevealInExplorer(const std::wstring& path);
 
 bool OpenWithEditor(const std::wstring& path, int line = 0);
 
+bool MoveToTrash(const std::wstring& path);
+
 }

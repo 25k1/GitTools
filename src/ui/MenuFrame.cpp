@@ -116,6 +116,12 @@ void MenuFrame::BroadcastOptionsChanged() {
     }
 }
 
+void MenuFrame::NotifyRepositoryChanged() {
+    for (MenuFrame* frame : std::vector<MenuFrame*>(OpenFrames())) {
+        frame->OnRepositoryChanged();
+    }
+}
+
 void MenuFrame::Finish(wxWindow* focus) {
     BuildMenus();
     placed_ = RestorePlacement();
@@ -175,7 +181,7 @@ MenuEntries MenuFrame::FileMenu(MenuEntries entries) {
                                TaskRunning()};
         entries = AppendGroup(std::move(entries), {cancel});
     }
-    const MenuEntry close{L"&Close\tEsc", [this] { Close(); }};
+    const MenuEntry close{CloseText(), [this] { Close(); }};
     return AppendGroup(AppendGroup(std::move(entries), WindowEntries()), {close});
 }
 
