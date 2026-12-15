@@ -152,14 +152,17 @@ inline std::vector<std::wstring> SplitLines(std::wstring_view text) {
     return lines;
 }
 
-inline std::vector<size_t> WrapPoints(std::wstring_view line, size_t width) {
+inline std::vector<size_t> WrapPoints(std::wstring_view line, size_t width,
+                                      size_t nextWidth = 0) {
     std::vector<size_t> starts{0};
     if (width == 0) return starts;
-    for (size_t start = 0; line.size() - start > width;) {
-        const size_t space = line.rfind(L' ', start + width - 1);
+    if (nextWidth == 0) nextWidth = width;
+    for (size_t start = 0, limit = width; line.size() - start > limit;
+         limit = nextWidth) {
+        const size_t space = line.rfind(L' ', start + limit);
         const size_t text  = line.find_first_not_of(L" \t", start);
         const bool   word  = space != line.npos && space > start && text < space;
-        start              = word ? space + 1 : start + width;
+        start              = word ? space + 1 : start + limit;
         starts.push_back(start);
     }
     return starts;

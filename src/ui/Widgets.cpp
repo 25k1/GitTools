@@ -6,6 +6,12 @@
 #include <wx/menu.h>
 #include <wx/window.h>
 
+#ifdef _WIN32
+#include <wx/msw/wrapwin.h>
+
+#include <richedit.h>
+#endif
+
 #include <cwchar>
 #include <memory>
 #include <utility>
@@ -96,6 +102,16 @@ wxCheckBox* CreateCheckBox(wxWindow* parent, const wchar_t* label, bool value) {
     auto* box = new wxCheckBox(parent, wxID_ANY, label);
     box->SetValue(value);
     return box;
+}
+
+void DropNativeContextMenu(wxTextCtrl* edit) {
+#ifdef _WIN32
+    if (edit->IsRich()) {
+        ::SendMessageW(static_cast<HWND>(edit->GetHWND()), EM_SETOLECALLBACK, 0, 0);
+    }
+#else
+    (void)edit;
+#endif
 }
 
 wxTextCtrl* CreateReadOnlyText(wxWindow* parent, long extraStyle) {

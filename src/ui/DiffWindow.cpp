@@ -21,6 +21,8 @@
 #include <wx/utils.h>
 
 #include <algorithm>
+#include <chrono>
+#include <iterator>
 #include <vector>
 
 namespace git_tools {
@@ -41,12 +43,6 @@ bool IsCaretMoveKey(int key) {
     }
 }
 
-#ifdef _WIN32
-constexpr wchar_t kNativeLineEnd[] = L"\r\n";
-#else
-constexpr wchar_t kNativeLineEnd[] = L"\n";
-#endif
-
 std::vector<std::wstring> SourceLines(std::wstring_view text) {
     std::vector<std::wstring> lines;
     ForEachLine(text, [&](std::wstring_view line) {
@@ -58,7 +54,10 @@ std::vector<std::wstring> SourceLines(std::wstring_view text) {
 struct DisplayLine {
     size_t source = 0;
     size_t start  = 0;
+    size_t prefix = 0;
 };
+
+constexpr wchar_t kContinuation[] = L"> ";
 
 struct SourcePos {
     size_t line   = 0;
@@ -105,20 +104,21 @@ private:
     void        ShowContextMenu(wxPoint at);
     void        OnKeyDown(wxKeyEvent& event);
 
-    std::wstring              diff_;
-    std::wstring              workTree_;
-    std::vector<FileDiff>     files_;
-    wxTextCtrl*               edit_      = nullptr;
-    long                      lastLine_  = -1;
-    bool                      markers_   = true;
-    size_t                    wrapWidth_ = 0;
-    std::vector<std::wstring> source_;
-    std::vector<size_t>       markerWidths_;
-    std::vector<DisplayLine>  layout_;
-    DiffLandmarks             landmarks_;
-    std::wstring              text_;
-    FindParams                find_;
-    BackgroundTask            task_{this};
+    std::wstring                          diff_;
+    std::wstring                          workTree_;
+    std::vector<FileDiff>                 files_;
+    wxTextCtrl*                           edit_      = nullptr;
+    long                                  lastLine_  = -1;
+    bool                                  markers_   = true;
+    size_t                                wrapWidth_ = 0;
+    std::vector<std::wstring>             source_;
+    std::vector<size_t>                   markerWidths_;
+    std::vector<DisplayLine>              layout_;
+    DiffLandmarks                         landmarks_;
+    std::wstring                          text_;
+    FindParams                            find_;
+    BackgroundTask                        task_{this};
+    std::chrono::steady_clock::time_point keyMenuClosed_;
 };
 
 DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
@@ -130,7 +130,8 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
     wrapWidth_       = static_cast<size_t>(LineWrapWidth());
     PrepareSounds({Sound::LineInserted, Sound::LineDeleted});
 
-    edit_ = CreateReadOnlyText(this, wxTE_DONTWRAP | wxHSCROLL | wxTE_PROCESS_TAB);
+    edit_ = CreateReadOnlyText(this,
+                               wxTE_DONTWRAP | wxHSCROLL | wxTE_PROCESS_TAB | wxTE_RICH2);
     wxFontInfo font(10.5);
     font.Family(wxFONTFAMILY_TELETYPE);
 #ifdef _WIN32
@@ -159,7 +160,13 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
 
     PrepareAnnouncements(this);
     edit_->Bind(wxEVT_KEY_DOWN, &DiffFrame::OnKeyDown, this);
+    DropNativeContextMenu(edit_);
     edit_->Bind(wxEVT_CONTEXT_MENU, [this](wxContextMenuEvent& event) {
+        const bool fromKeyboard = event.GetPosition() == wxDefaultPosition;
+        if (fromKeyboard && std::chrono::steady_clock::now() - keyMenuClosed_ <
+                                std::chrono::milliseconds(500)) {
+            return;
+        }
         ShowContextMenu(event.GetPosition());
     });
     edit_->Bind(wxEVT_LEFT_UP, [this](wxMouseEvent& event) {
@@ -226,6 +233,10 @@ void DiffFrame::GoToSourceLine(size_t line) {
     if (at < 0) return;
     MoveCaret(edit_, at);
     CheckCaretLineAndPlay();
+    const long         row  = CaretLine();
+    const std::wstring text = row < 0 ? std::wstring()
+                                      : edit_->GetLineText(row).ToStdWstring();
+    Announce(edit_, Trim(text).empty() ? std::wstring(L"blank") : text);
 }
 
 void DiffFrame::GoToLine() {
@@ -302,7 +313,8 @@ bool DiffFrame::ToSource(long position, SourcePos& pos) const {
         return false;
     }
     const DisplayLine& shown = layout_[static_cast<size_t>(line)];
-    pos = {shown.source, shown.start + static_cast<size_t>(std::max(column, 0L))};
+    const long         text  = std::max(column - static_cast<long>(shown.prefix), 0L);
+    pos                      = {shown.source, shown.start + static_cast<size_t>(text)};
     return true;
 }
 
@@ -316,8 +328,10 @@ long DiffFrame::FromSource(const SourcePos& pos) const {
     const long line  = static_cast<long>(it - layout_.begin());
     const long start = edit_->XYToPosition(0, line);
     if (start < 0) return -1;
-    const long length = std::max<long>(edit_->GetLineLength(line), 0);
-    return start + std::clamp(static_cast<long>(pos.column - it->start), 0L, length);
+    const long prefix = static_cast<long>(it->prefix);
+    const long length = std::max<long>(edit_->GetLineLength(line) - prefix, 0);
+    return start + prefix +
+           std::clamp(static_cast<long>(pos.column - it->start), 0L, length);
 }
 
 size_t DiffFrame::SourceColumn(const SourcePos& pos, bool withMarkers) const {
@@ -342,12 +356,21 @@ void DiffFrame::ShowDiffText() {
     for (size_t i = 0; i < source_.size(); ++i) {
         const std::wstring_view line =
             std::wstring_view(source_[i]).substr(std::min(Hidden(i), source_[i].size()));
-        const std::vector<size_t> starts = WrapPoints(line, wrapWidth_);
+        const size_t marker     = markers_ && i < markerWidths_.size()
+                                      ? std::min(markerWidths_[i], source_[i].size())
+                                      : 0;
+        const size_t prefixSize = marker + std::size(kContinuation) - 1;
+        const size_t next       = wrapWidth_ > prefixSize ? wrapWidth_ - prefixSize : 1;
+        const std::vector<size_t> starts = WrapPoints(line, wrapWidth_, next);
+        const std::wstring        prefix = starts.size() > 1
+                                               ? source_[i].substr(0, marker) + kContinuation
+                                               : std::wstring();
         for (size_t s = 0; s < starts.size(); ++s) {
             const size_t end = s + 1 < starts.size() ? starts[s + 1] : line.size();
-            if (!layout_.empty()) text_ += kNativeLineEnd;
+            if (!layout_.empty()) text_ += L'\n';
+            if (s > 0) text_ += prefix;
             text_ += line.substr(starts[s], end - starts[s]);
-            layout_.push_back({i, starts[s]});
+            layout_.push_back({i, starts[s], s > 0 ? prefix.size() : 0});
         }
     }
     SetReadOnlyText(edit_, text_);
@@ -510,6 +533,14 @@ void DiffFrame::ShowContextMenu(wxPoint at) {
 void DiffFrame::OnKeyDown(wxKeyEvent& event) {
     const int key = event.GetKeyCode();
     if (key == WXK_TAB) return;
+#ifdef _WIN32
+    if (key == WXK_WINDOWS_MENU ||
+        (key == WXK_F10 && event.GetModifiers() == wxMOD_SHIFT)) {
+        ShowContextMenu(wxDefaultPosition);
+        keyMenuClosed_ = std::chrono::steady_clock::now();
+        return;
+    }
+#endif
     if (IsKey(event, WXK_HOME)) {
         GoHome();
         return;
