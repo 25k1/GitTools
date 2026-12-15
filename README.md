@@ -1,20 +1,25 @@
 # gittools
 
 A small helper that replaces the parts of TortoiseGit I actually used:
-see what a `git pull` brought in, browse a branch's log, switch branches, and read a file's diff inside a commit. just a few dialogs behind short git aliases.
+see what a `git pull` brought in, browse a branch's log, switch branches, read diffs, commit, stash and rebase. Just a few keyboard-friendly windows behind short git aliases.
 
 ## Why
 
-TortoiseGit's shell extension started hanging and crashing Explorer on my machine, and I only ever used four things from it. So gittools is those four things and nothing else.
+TortoiseGit's shell extension started hanging and crashing Explorer on my machine, and I only ever used a few things from it. So gittools is those things and little else.
 
 ## Features
 
 - **`git pl`** - runs `git pull` with its output streaming to your terminal, then opens the log dialog if commits arrived. Silent when already up to date.
 - **`git lg`** - log dialog for any `git log` arguments (rev range, `--all`, `-n`, paths).
-- **`git br`** - branch switcher with current marker, upstream and tip subject.
-- **Log dialog** - commit list, message, and changed files with insertion and deletion counts. The changed files menu opens or copies a file's location or edits it. View > Filter by date (`Ctrl+D`) limits the list to commits between a start and/or end date (committer date); `Ctrl+Shift+D` clears it.
-- **Diff viewer** - select one or more files to read their diffs together. Find with `Ctrl+F`. `Ctrl+E` opens the file in your editor, and `Ctrl+Shift+E` opens it at the matching line of the real file. Added and removed lines play a sound as you arrow through them, and `Ctrl+I` hides the `+`/`-` markers while keeping the sounds; `Ctrl+Shift+C` still copies with markers. Long lines can be wrapped at a set width. Every command is also in the menu bar and the context menu.
+- **`git br`** - branch and tag window with current marker, type, upstream, ahead/behind and tip subject. `Ctrl+1`/`2`/`3` show all, branches or tags; `Ctrl+N` new branch, `Ctrl+T` new tag, `Del` delete, `Ctrl+L` log, `Ctrl+R` rebase the current branch onto the selection.
+- **`git ci`** - commit window: message, Amend, Sign off, and a checklist of changed files (checked files are committed). `Ctrl+Enter` commits, `Ctrl+Shift+Enter` commits and pushes. Files can be diffed, discarded (new files go to the trash) or ignored.
+- **`git rb [upstream]`** - interactive rebase window: pick, reword, edit, squash, fixup or drop (`Ctrl+Shift+P/R/E/S/F/D`), move commits with `Alt+Up/Down`, edit reword and squash messages in place, then `Ctrl+Enter`. With letter navigation off (View menu), plain `P`, `R`, `E`, `S`, `F` and `D` set the action. Conflicts open the conflict window (Continue `Ctrl+Enter`, Skip, Abort, Mark resolved `Space`).
+- **Log dialog** - commit list, message, and changed files with insertion and deletion counts. The changed files menu opens or copies a file's location or edits it. Find (`Ctrl+F`, `F3`), Go to commit (`Ctrl+G`), Filter by message, author and date (`Ctrl+D`, `Ctrl+Shift+D` clears).
+  - **Working tree and stashes** - when the log includes HEAD, local changes and stashes are listed above the commits. Stage (`Ctrl+S`), unstage (`Ctrl+U`), toggle (`Space`), discard (`Del`), ignore, commit (`Ctrl+K`), stash all or selected files, and apply, pop or drop stashes.
+  - **Rewrite** - Rebase menu: rebase interactively from here (`Ctrl+R`), reword (`Ctrl+Shift+R`), squash into previous (`Ctrl+Shift+S`), fix up with staged changes (`Ctrl+Shift+F`), drop (`Ctrl+Shift+Del`) and undo the last rewrite (`Ctrl+Z`).
+- **Diff viewer** - select one or more files to read their diffs together. Find with `Ctrl+F`. `Ctrl+E` opens the file in your editor, and `Ctrl+Shift+E` opens it at the matching line of the real file. Added and removed lines play a sound as you arrow through them, and `Ctrl+I` hides the `+`/`-` markers while keeping the sounds; `Ctrl+Shift+C` still copies with markers. Long lines can be wrapped at a set width. `H`, `F` and `C` jump to the next hunk, file or change (`Shift` for previous), `Ctrl+G` goes to a line. Every command is also in the menu bar and the context menu.
 - **`git diff`** - optionally opens in gittools instead of the terminal pager (`gittools install-diff`, or File > Options): a list of the changed files with File and Edit menus, where `Enter` opens the selected files in the diff viewer (`Ctrl+A` selects all).
+- **Git's editor** - `gittools install-editor` makes gittools git's editor: commit, merge and tag messages open in a message dialog, `git rebase -i` opens the rebase window, and anything else goes to your previous editor.
 - **Status bar** - shows the running git command and whether it succeeded, failed or was cancelled.
 
 ## Build
@@ -29,7 +34,7 @@ build.bat
 
 ### Linux
 
-Requires CMake, GCC 13+ or Clang 19+, pkg-config and the GTK 3 and zlib development packages. On Debian or Ubuntu:
+Requires CMake 3.25+, GCC 13+ or Clang 19+, pkg-config and the GTK 3 and zlib development packages. On Debian or Ubuntu:
 
 ```
 sudo apt install build-essential cmake ninja-build pkg-config libgtk-3-dev zlib1g-dev
@@ -57,7 +62,7 @@ yourself as above: `gittools.exe` on Windows, `gittools-linux-x86_64` on Linux
 gittools install-alias
 ```
 
-That registers `git pl`, `git lg` and `git br` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
+That registers `git pl`, `git lg`, `git br`, `git ci` and `git rb` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
 `gittools uninstall-alias` removes them.
 
 ## Subcommands
@@ -67,9 +72,12 @@ That registers `git pl`, `git lg` and `git br` in your global git config, pointi
 | `gittools pull-log [args]` | `git pull` + post-pull log dialog |
 | `gittools log [args]` | log dialog for any `git log` args |
 | `gittools log-range OLD NEW` | log dialog for `OLD..NEW` |
-| `gittools branch` | branch switcher dialog |
+| `gittools branch` | branch and tag window |
+| `gittools commit` | commit window |
+| `gittools rebase [UPSTREAM]` | interactive rebase onto UPSTREAM (default: the upstream branch), or the conflict window when a rebase or merge is in progress |
 | `gittools install-alias` / `uninstall-alias` | add or remove the aliases |
 | `gittools install-diff` / `uninstall-diff` | make `git diff` open in the diff viewer, or undo it |
+| `gittools install-editor` / `uninstall-editor` | use gittools as git's editor, or restore the previous one |
 | `gittools diff-view` | diff viewer for a diff on standard input, e.g. `git diff \| gittools diff-view` |
 | `gittools --version`, `-v` | print the version |
 
@@ -88,11 +96,23 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.unloadfarcommits` | `false` | Drop commits far from view in huge logs and reload them from git when needed |
 | `gittools.commitcolumns` | `subject,author,date,insertions,deletions` | Column order of the commit list; a `-` prefix hides a column. Options > Configure columns edits it |
 | `gittools.changecolumns` | `name,state,insertions,deletions` | Same for the changed files list |
-| `gittools.branchcolumns` | `name,state,upstream,subject` | Same for the branch list |
-| `gittools.wraparound` | `false` | Whether find wraps past the end |
+| `gittools.branchcolumns` | `name,state,type,upstream,tracking,subject` | Same for the branch list |
+| `gittools.todocolumns` | `action,subject,hash` | Same for the rebase list |
+| `gittools.statswait` | `1000` | With `debounce` 0, milliseconds to wait for line counts before showing a row without them |
+| `gittools.wraparound` | `false` | Whether find and diff navigation wrap past the end |
+| `gittools.matchcase` | `false` | Whether find matches case |
+| `gittools.branchfilter` | `branches` | Branch window filter: `all`, `branches` or `tags` |
+| `gittools.switchnewbranch` | `true` | Switch to a newly created branch |
+| `gittools.signoff` | `false` | Add a Signed-off-by line in the commit window |
+| `gittools.letternav` | `true` | In the rebase list, letters move between rows; when `false`, `P`, `R`, `E`, `S`, `F` and `D` set the action |
+| `gittools.rebaseautosquash`, `rebaseautostash`, `rebaseupdaterefs`, `rebasekeepbase` | `false` | Rebase window options, remembered between runs |
 | `gittools.debug` | `false` | Show the Output pane with the full git transcript |
 
 Quote the editor path only if it contains spaces:
+
+```
+git config --global gittools.editor "\"C:/Program Files/Notepad++/notepad++.exe\" -n%L"
+```
 
 ## Donate
 
