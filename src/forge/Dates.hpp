@@ -19,4 +19,6 @@ inline constexpr wchar_t kDateFormatKey[] = L"dateformat";
 
 [[nodiscard]] std::wstring FormatForgeTime(std::int64_t time);
 
+[[nodiscard]] std::wstring FormatDuration(std::int64_t seconds);
+
 }

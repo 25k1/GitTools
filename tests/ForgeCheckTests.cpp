@@ -1,4 +1,5 @@
 #include "forge/Checks.hpp"
+#include "forge/Dates.hpp"
 #include "util/System.hpp"
 
 #include <doctest/doctest.h>
@@ -137,6 +138,15 @@ TEST_CASE("checks sort failures first and summarize") {
     CHECK(Summarize({skipped}).state == CheckState::Neutral);
     CHECK(CheckFinished(CheckState::Failure));
     CHECK_FALSE(CheckFinished(CheckState::Pending));
+}
+
+TEST_CASE("durations read as seconds, minutes and hours") {
+    CHECK(FormatDuration(0) == L"0s");
+    CHECK(FormatDuration(45) == L"45s");
+    CHECK(FormatDuration(65) == L"1m 05s");
+    CHECK(FormatDuration(3599) == L"59m 59s");
+    CHECK(FormatDuration(3720) == L"1h 02m");
+    CHECK(FormatDuration(-1).empty());
 }
 
 TEST_CASE("error lines are recognised in build output") {

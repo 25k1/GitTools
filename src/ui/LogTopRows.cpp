@@ -85,6 +85,7 @@ std::wstring TopRows::Cell(size_t row, long column) const {
         case kCommitDeletions:
             return stash ? std::wstring()
                          : LineSum(work_.entries, &StatusEntry::deletions);
+        case kCommitChecks:
         case kCommitColumnCount: break;
     }
     return {};

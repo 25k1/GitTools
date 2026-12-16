@@ -11,7 +11,9 @@ struct ColumnDef {
     const wchar_t* key;
     const wchar_t* name;
     int            width;
-    bool           right = false;
+    bool           right  = false;
+    bool           hidden = false;
+    bool           forge  = false;
 };
 
 struct ColumnSet {
@@ -35,6 +37,7 @@ enum CommitColumn {
     kCommitDate,
     kCommitInsertions,
     kCommitDeletions,
+    kCommitChecks,
     kCommitColumnCount,
 };
 
@@ -52,6 +55,7 @@ enum BranchColumn {
     kBranchType,
     kBranchUpstream,
     kBranchTracking,
+    kBranchChecks,
     kBranchSubject,
     kBranchColumnCount,
 };
@@ -65,6 +69,7 @@ enum TodoColumn {
 
 enum PullColumn {
     kPullState,
+    kPullChecks,
     kPullNumber,
     kPullTitle,
     kPullAuthor,
@@ -74,11 +79,21 @@ enum PullColumn {
     kPullColumnCount,
 };
 
+enum CheckColumn {
+    kCheckState,
+    kCheckName,
+    kCheckSummary,
+    kCheckDuration,
+    kCheckStarted,
+    kCheckColumnCount,
+};
+
 extern const ColumnSet kCommitColumns;
 extern const ColumnSet kChangeColumns;
 extern const ColumnSet kBranchColumns;
 extern const ColumnSet kTodoColumns;
 extern const ColumnSet kPullColumns;
+extern const ColumnSet kCheckColumns;
 
 std::span<const ColumnSet* const> ColumnSets();
 

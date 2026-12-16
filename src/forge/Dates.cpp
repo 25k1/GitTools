@@ -105,4 +105,16 @@ std::wstring FormatForgeTime(std::int64_t time) {
                : FormatRelativeTime(NowSeconds(), time);
 }
 
+std::wstring FormatDuration(std::int64_t seconds) {
+    if (seconds < 0) return {};
+    const auto two = [](std::int64_t n) {
+        return (n < 10 ? L"0" : L"") + std::to_wstring(n);
+    };
+    if (seconds < 60) return std::to_wstring(seconds) + L"s";
+    if (seconds < 3600) {
+        return std::to_wstring(seconds / 60) + L"m " + two(seconds % 60) + L"s";
+    }
+    return std::to_wstring(seconds / 3600) + L"h " + two(seconds / 60 % 60) + L"m";
+}
+
 }

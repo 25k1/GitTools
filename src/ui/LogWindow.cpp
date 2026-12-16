@@ -21,6 +21,7 @@
 #include "ui/LogTopRows.hpp"
 #include "ui/RebaseWindow.hpp"
 #if GITTOOLS_FORGE
+#include "ui/ChecksWindow.hpp"
 #include "ui/PullRequestWindow.hpp"
 #endif
 #include "ui/ToolFrame.hpp"
@@ -119,6 +120,10 @@ LogFrame::LogFrame(LogWindowParams params)
         panel, false, kCommitColumns,
         [this](long row, long column) { return CommitCell(row, column); });
     AddPane(commits_, 36);
+#if GITTOOLS_FORGE
+    checks_ = std::make_unique<CheckCache>(this, params_.repo.root,
+                                           [this] { commits_->Refresh(); });
+#endif
     AddLabel(L"&Message");
     message_ = CreateReadOnlyText(panel);
     AddPane(message_, 18);
@@ -272,6 +277,12 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
             return std::to_wstring(column == kCommitInsertions ? stat->insertions
                                                                : stat->deletions);
         }
+        case kCommitChecks:
+#if GITTOOLS_FORGE
+            return c.loading ? std::wstring() : checks_->Text(c.fullSha);
+#else
+            return {};
+#endif
         case kCommitColumnCount: break;
     }
     return {};
@@ -722,11 +733,18 @@ MenuEntries LogFrame::CommitEntries() {
     entries.push_back(kMenuSeparator);
     entries.push_back({L"Open commit in &browser\tCtrl+Shift+B",
                        [this] { OpenCommitInBrowser(); }, selected});
+    entries.push_back({L"Show chec&ks\tCtrl+Shift+K", [this] {
+        if (const std::wstring sha = SelectedSha(); !sha.empty() && SelectedIndex() >= 0)
+            ShowChecksWindow({params_.repo, sha, {}});
+    }, selected});
 #endif
     return ScopedTo(commits_, std::move(entries));
 }
 
 void LogFrame::Reload() {
+#if GITTOOLS_FORGE
+    checks_->Clear();
+#endif
     StartReload(filter_, true);
     ReloadTop();
 }

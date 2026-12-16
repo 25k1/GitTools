@@ -8,6 +8,8 @@
 #include "ui/Columns.hpp"
 #include "ui/ForgeBrowse.hpp"
 #if GITTOOLS_FORGE
+#include "ui/CheckCache.hpp"
+#include "ui/ChecksWindow.hpp"
 #include "ui/PullRequestWindow.hpp"
 #endif
 #include "ui/FormDialog.hpp"
@@ -26,6 +28,7 @@
 #include <algorithm>
 #include <array>
 #include <functional>
+#include <memory>
 #include <string>
 #include <utility>
 #include <vector>
@@ -145,6 +148,7 @@ private:
     void NewTag();
     void DeleteSelected();
     void BrowseBranch(bool pullRequest);
+    void ShowChecks();
 
     BranchWindowParams  params_;
     RefFilter           filter_ = LoadRefFilter();
@@ -155,6 +159,9 @@ private:
     BackgroundTask      task_{this};
     BackgroundTask      logOpener_{this};
     BackgroundTask      browser_{this};
+#if GITTOOLS_FORGE
+    std::unique_ptr<CheckCache> checks_;
+#endif
 };
 
 BranchFrame::BranchFrame(BranchWindowParams params)
@@ -172,6 +179,10 @@ BranchFrame::BranchFrame(BranchWindowParams params)
         [this](long row, long column) { return RefCell(row, column); });
     AddPane(list_, 70);
     FinishLayout(list_, 30);
+#if GITTOOLS_FORGE
+    checks_ = std::make_unique<CheckCache>(this, params_.repo.cwd,
+                                           [this] { list_->Refresh(); });
+#endif
     ShowRefs({});
 
     show_->Bind(wxEVT_CHOICE, [this](wxCommandEvent&) {
@@ -243,14 +254,16 @@ MenuEntries BranchFrame::ActionEntries() {
                        {L"New &tag...\tCtrl+T",                         [this] { NewTag(); },    r != nullptr},
     });
 #if GITTOOLS_FORGE
-    entries.insert(entries.end(),
-                   {
-                       kMenuSeparator,
-                       {L"Compare in &browser\tCtrl+Shift+B",
-                         [this] { BrowseBranch(false); }, r != nullptr                },
-                       {L"Create &pull request in browser\tCtrl+Shift+P",
-                         [this] { BrowseBranch(true); },  r && r->kind != RefKind::Tag},
-                       kMenuSeparator,
+    entries.insert(
+        entries.end(),
+        {
+            kMenuSeparator,
+            {L"Compare in &browser\tCtrl+Shift+B",             [this] { BrowseBranch(false); },
+              r != nullptr                                                                                                   },
+            {L"Create &pull request in browser\tCtrl+Shift+P",
+              [this] { BrowseBranch(true); },                                                    r && r->kind != RefKind::Tag},
+            {L"Show chec&ks\tCtrl+Shift+K",                    [this] { ShowChecks(); },        r != nullptr                },
+            kMenuSeparator,
     });
 #endif
     const MenuEntries remove = ScopedTo(
@@ -290,6 +303,12 @@ void BranchFrame::BrowseBranch(bool pullRequest) {
 #endif
 }
 
+void BranchFrame::ShowChecks() {
+#if GITTOOLS_FORGE
+    if (const RefInfo* r = SelectedRef()) ShowChecksWindow({params_.repo, r->ref, {}});
+#endif
+}
+
 MenuEntries BranchFrame::CopyEntries() {
     const bool selected = SelectedRef() != nullptr;
     return ScopedTo(list_,
@@ -315,11 +334,17 @@ std::wstring BranchFrame::RefCell(long row, long column) const {
     if (RowWithin(row, rows_.size()) < 0) return {};
     const RefInfo& r = params_.refs.refs[rows_[static_cast<size_t>(row)]];
     switch (static_cast<BranchColumn>(column)) {
-        case kBranchName:        return r.name;
-        case kBranchState:       return r.isCurrent ? L"*" : L"";
-        case kBranchType:        return KindText(r.kind);
-        case kBranchUpstream:    return r.upstream;
-        case kBranchTracking:    return r.tracking;
+        case kBranchName:     return r.name;
+        case kBranchState:    return r.isCurrent ? L"*" : L"";
+        case kBranchType:     return KindText(r.kind);
+        case kBranchUpstream: return r.upstream;
+        case kBranchTracking: return r.tracking;
+        case kBranchChecks:
+#if GITTOOLS_FORGE
+            if (r.kind == RefKind::Local) return checks_->Text(r.sha);
+            if (r.kind == RefKind::Remote) return checks_->Text(r.sha, RemoteOf(r));
+#endif
+            return {};
         case kBranchSubject:     return r.subject;
         case kBranchColumnCount: break;
     }
@@ -358,6 +383,9 @@ void BranchFrame::ShowRefs(const std::wstring& keep) {
 }
 
 void BranchFrame::Reload() {
+#if GITTOOLS_FORGE
+    checks_->Clear();
+#endif
     const RefInfo* r = SelectedRef();
     task_.Run([cwd = params_.repo.cwd](ProcessCanceller&) { return LoadRefList(cwd); },
               [this, keep = r ? r->ref : std::wstring()](GitResult<RefList> refs) {

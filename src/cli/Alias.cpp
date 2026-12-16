@@ -23,6 +23,7 @@ constexpr AliasSpec kAliases[] = {
     {L"rb", L"rebase"  },
 #if GITTOOLS_FORGE
     {L"pr", L"pr"      },
+    {L"ck", L"checks"  },
 #endif
 };
 

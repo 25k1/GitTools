@@ -681,6 +681,9 @@ endif()
 if(GITTOOLS_FORGE)
     target_sources(gittools PRIVATE
         src/cli/PullRequests.cpp
+        src/cli/Checks.cpp
+        src/ui/CheckCache.cpp
+        src/ui/ChecksWindow.cpp
         src/ui/ForgeBrowse.cpp
         src/ui/ForgeLogin.cpp
         src/ui/PullRequestWindow.cpp

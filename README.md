@@ -21,6 +21,7 @@ TortoiseGit's shell extension started hanging and crashing Explorer on my machin
 - **`git diff`** - optionally opens in gittools instead of the terminal pager (`gittools install-diff`, or File > Options): a list of the changed files with File and Edit menus, where `Enter` opens the selected files in the diff viewer (`Ctrl+A` selects all).
 - **Git's editor** - `gittools install-editor` makes gittools git's editor: commit, merge and tag messages open in a message dialog, `git rebase -i` opens the rebase window, and anything else goes to your previous editor.
 - **`git pr`** - pull request window for GitHub and Gitea: open, closed or all pull requests (`Ctrl+1`/`2`/`3`), the conversation (`H` and `Shift+H` move between entries) and the changed files (`Enter` shows the diff). Check out (`Ctrl+O`), create (`Ctrl+N`), comment (`Ctrl+M`), merge (`Ctrl+Shift+M`), close or reopen. Signing in takes an access token, or reuses a `gh` or `tea` login; File > Switch account picks another account for the repository. After `Commit and push` the commit window offers to create a pull request when the branch has none.
+- **`git ck [REVISION]`** - CI checks of a commit (default `HEAD`) on GitHub or Gitea, failures first. The log pane shows the job log without timestamps or colour codes; `F8` and `Shift+F8` move between error lines, `Ctrl+F8` and `Ctrl+Shift+F8` between steps. Re-run failed jobs (`Ctrl+R`), re-run all (`Ctrl+Shift+R`), re-run one job or cancel a run (GitHub Actions). The window refreshes while checks run and plays a sound and announces the result when they finish; moving through the list plays a short sound for passed, failed and running checks. `Ctrl+Shift+K` opens it from the log, branch and pull request windows, which also have a Checks column (hidden in the log by default).
 - **GitHub and Gitea** - `Ctrl+Shift+B` opens the selected commit (log), the file at the current line (diff viewer) or a branch compared with the default branch (branch window) in your browser; `Ctrl+Shift+P` in the branch window opens a new pull request page. Self-hosted Gitea servers are recognised automatically.
 - **Status bar** - shows the running git command and whether it succeeded, failed or was cancelled.
 
@@ -64,7 +65,7 @@ yourself as above: `gittools.exe` on Windows, `gittools-linux-x86_64` on Linux
 gittools install-alias
 ```
 
-That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb` and `git pr` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
+That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb`, `git pr` and `git ck` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
 `gittools uninstall-alias` removes them.
 
 ## Subcommands
@@ -77,6 +78,7 @@ That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb` and `git pr` in 
 | `gittools branch` | branch and tag window |
 | `gittools commit` | commit window |
 | `gittools pr` | pull request window |
+| `gittools checks [REVISION]` | ci checks window |
 | `gittools rebase [UPSTREAM]` | interactive rebase onto UPSTREAM (default: the upstream branch), or the conflict window when a rebase or merge is in progress |
 | `gittools install-alias` / `uninstall-alias` | add or remove the aliases |
 | `gittools install-diff` / `uninstall-diff` | make `git diff` open in the diff viewer, or undo it |
@@ -97,9 +99,9 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.linewrap` | `0` | Wrap diff viewer lines at this many characters; `0` turns wrapping off |
 | `gittools.debounce` | `250` | Milliseconds to wait after moving through commits before loading the selected commit's details; `0` loads immediately and takes the commit list's insertions/deletions from `git log --shortstat`, so they are there as soon as a row gets focus (may be slow on network drives) |
 | `gittools.unloadfarcommits` | `false` | Drop commits far from view in huge logs and reload them from git when needed |
-| `gittools.commitcolumns` | `subject,author,date,insertions,deletions` | Column order of the commit list; a `-` prefix hides a column. Options > Configure columns edits it |
+| `gittools.commitcolumns` | `subject,author,date,insertions,deletions,-checks` | Column order of the commit list; a `-` prefix hides a column. Options > Configure columns edits it |
 | `gittools.changecolumns` | `name,state,insertions,deletions` | Same for the changed files list |
-| `gittools.branchcolumns` | `name,state,type,upstream,tracking,subject` | Same for the branch list |
+| `gittools.branchcolumns` | `name,state,type,upstream,tracking,checks,subject` | Same for the branch list |
 | `gittools.todocolumns` | `action,subject,hash` | Same for the rebase list |
 | `gittools.statswait` | `1000` | With `debounce` 0, milliseconds to wait for line counts before showing a row without them |
 | `gittools.wraparound` | `false` | Whether find and diff navigation wrap past the end |
@@ -112,7 +114,8 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.<host>.forge` | auto-detect | `github` or `gitea` for a server, e.g. `gittools.git.example.com.forge`; detected and saved on first use |
 | `gittools.<host>.token` | none | API token for a server when git's credential helper has none; `GH_TOKEN`/`GITHUB_TOKEN` and `GITEA_TOKEN` also work |
 | `gittools.<host>.accounts` | none | Comma-separated account names on a server; the first is the default, and `gittools.<host>.account` in a repository's own config picks another |
-| `gittools.pullcolumns` | `state,number,title,author,branch,updated,comments` | Columns of the pull request list |
+| `gittools.pullcolumns` | `state,checks,number,title,author,branch,updated,comments` | Columns of the pull request list |
+| `gittools.checkcolumns` | `state,name,summary,duration,started` | Columns of the checks list |
 | `gittools.pullfilter` | `open` | Pull requests shown: `open`, `closed` or `all` |
 | `gittools.mergemethod`, `mergedeleteremote`, `mergedeletelocal` | `merge`, `true`, `true` | Merge dialog choices, remembered between merges |
 | `gittools.dateformat` | `relative` | Dates in pull request windows: `relative` ("3 days ago") or `absolute` |

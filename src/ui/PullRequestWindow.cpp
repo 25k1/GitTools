@@ -10,6 +10,8 @@
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/ChangeList.hpp"
+#include "ui/CheckCache.hpp"
+#include "ui/ChecksWindow.hpp"
 #include "ui/Columns.hpp"
 #include "ui/DiffWindow.hpp"
 #include "ui/ForgeLogin.hpp"
@@ -32,6 +34,7 @@
 #include <cwctype>
 #include <iterator>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -383,6 +386,7 @@ private:
     void Comment();
     void Merge();
     void ToggleOpen();
+    void ShowChecks();
     void OpenInBrowser();
     void CopyPull(bool link);
     void SignIn();
@@ -407,6 +411,7 @@ private:
     BackgroundTask                     loader_{this};
     BackgroundTask                     detailTask_{this};
     BackgroundTask                     action_{this};
+    std::unique_ptr<CheckCache>        checks_;
 };
 
 PullFrame::PullFrame(PullWindowParams params)
@@ -424,6 +429,8 @@ PullFrame::PullFrame(PullWindowParams params)
     list_ = new VirtualList(Panel(), false, kPullColumns,
                             [this](long row, long column) { return Cell(row, column); });
     AddPane(list_, 34);
+    checks_ = std::make_unique<CheckCache>(this, params_.repo.cwd,
+                                           [this] { list_->Refresh(); });
     AddLabel(L"Co&nversation");
     conversation_ = CreateReadOnlyText(Panel(), wxTE_RICH2);
     AddPane(conversation_, 30);
@@ -482,6 +489,7 @@ std::wstring PullFrame::Cell(long row, long column) const {
     if (!pr) return {};
     switch (static_cast<PullColumn>(column)) {
         case kPullState:  return PullStateText(*pr);
+        case kPullChecks: return checks_->Text(pr->headSha);
         case kPullNumber: return L"#" + std::to_wstring(pr->number);
         case kPullTitle:  return pr->title;
         case kPullAuthor: return pr->author;
@@ -516,6 +524,7 @@ MenuEntries PullFrame::PullEntries() {
             {L"&Merge...\tCtrl+Shift+M",        [this] { Merge(); },         open          },
             {open ? L"C&lose" : L"Re&open",     [this] { ToggleOpen(); },    has && !merged},
             kMenuSeparator,
+            {L"Show chec&ks\tCtrl+Shift+K",     [this] { ShowChecks(); },    has           },
             {L"Open in &browser\tCtrl+Shift+B", [this] { OpenInBrowser(); },
              pr && !pr->url.empty()                                                        },
     });
@@ -616,6 +625,8 @@ void PullFrame::OnLoaded(Loaded loaded, std::int64_t keep) {
     if (firstConnect) SetTitle(GetTitle() + L" - " + client_->Target().repo.WebUrl());
     pulls_   = std::move(loaded.pulls);
     methods_ = std::move(loaded.methods);
+    checks_->Clear();
+    checks_->UseClient(*client_);
     details_.clear();
     ShowPulls(keep);
     if (std::exchange(createAfterLoad_, false)) NewPull();
@@ -876,6 +887,16 @@ void PullFrame::ToggleOpen() {
         Report((reopen ? L"Reopened #" : L"Closed #") + std::to_wstring(number) + L".");
         Reload(number);
     });
+}
+
+void PullFrame::ShowChecks() {
+    const PullRequest* pr = Selected();
+    if (!pr || pr->headSha.empty()) return;
+    ChecksWindowParams p;
+    p.repo  = params_.repo;
+    p.rev   = pr->headSha;
+    p.label = L"#" + std::to_wstring(pr->number);
+    ShowChecksWindow(p);
 }
 
 void PullFrame::OpenInBrowser() {
