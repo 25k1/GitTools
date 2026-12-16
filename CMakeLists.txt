@@ -340,6 +340,7 @@ if(GITTOOLS_FORGE)
     FetchContent_MakeAvailable(nlohmann_json)
     target_sources(gittools_core PRIVATE
         src/forge/Auth.cpp
+        src/forge/Checks.cpp
         src/forge/Dates.cpp
         src/forge/Forge.cpp
         src/forge/Http.cpp

@@ -6,7 +6,9 @@
 
 #include <doctest/doctest.h>
 
+#include <chrono>
 #include <string>
+#include <thread>
 
 using namespace git_tools;
 
@@ -320,6 +322,12 @@ TEST_CASE("a pull request goes through its whole life on a live gitea server" *
     CHECK(LoadPullRequest(client, number, nullptr)->state == PullState::Closed);
     REQUIRE(SetPullRequestOpen(client, number, true, nullptr));
     CHECK(LoadPullRequest(client, number, nullptr)->state == PullState::Open);
-    REQUIRE(MergePullRequest(client, number, MergeMethod::Squash, nullptr));
+    bool merged = false;
+    for (int attempt = 0; attempt < 20 && !merged; ++attempt) {
+        merged =
+            MergePullRequest(client, number, MergeMethod::Squash, nullptr).has_value();
+        if (!merged) std::this_thread::sleep_for(std::chrono::milliseconds(250));
+    }
+    REQUIRE(merged);
     CHECK(LoadPullRequest(client, number, nullptr)->state == PullState::Merged);
 }
