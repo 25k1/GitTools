@@ -42,6 +42,17 @@ ProcessResult RunGit(const std::vector<std::wstring>& args, const std::wstring& 
     return r;
 }
 
+ProcessResult RunGitUnlogged(const std::vector<std::wstring>& args,
+                             const std::wstring& cwd, const std::string* input,
+                             const ProcessEnv* env) {
+    ProcessResult r;
+    if (const std::wstring& git = GitExecutable(); !git.empty()) {
+        return RunProcess(git, args, cwd, StdioMode::Capture, nullptr, {}, input, env);
+    }
+    r.errorMessage = std::wstring(kGitExecutable) + L" was not found on PATH";
+    return r;
+}
+
 std::wstring GitFailure(const std::wstring& what, const ProcessResult& r) {
     if (!r.started) return L"Failed to launch git:\n\n" + r.errorMessage;
     if (r.exitCode == 0) return {};

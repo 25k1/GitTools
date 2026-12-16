@@ -27,6 +27,10 @@ ProcessResult RunGit(const std::vector<std::wstring>& args, const std::wstring& 
                      ProcessCanceller* cancel = nullptr, const OutputSink& onStdout = {},
                      const std::string* input = nullptr);
 
+ProcessResult RunGitUnlogged(const std::vector<std::wstring>& args,
+                             const std::wstring& cwd, const std::string* input,
+                             const ProcessEnv* env);
+
 inline std::wstring TrimmedOutput(const ProcessResult& r) {
     return r.ok() ? Utf8ToWide(TrimRight(r.stdoutText)) : std::wstring();
 }

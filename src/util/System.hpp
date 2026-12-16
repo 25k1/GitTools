@@ -14,6 +14,8 @@ std::wstring ExecutablePath();
 
 std::wstring CurrentDirectory();
 
+std::wstring EnvironmentVariable(const wchar_t* name);
+
 std::wstring FindOnPath(std::wstring_view name);
 
 void EnterGitPrefix();
