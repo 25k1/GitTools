@@ -30,6 +30,7 @@
 #include <algorithm>
 #include <array>
 #include <cwctype>
+#include <iterator>
 #include <map>
 #include <optional>
 #include <string>
@@ -835,10 +836,12 @@ void PullFrame::Comment() {
 }
 
 void PullFrame::Merge() {
-    const PullRequest* pr = Selected();
-    if (!pr || !client_ || pr->state != PullState::Open) return;
-    const std::optional<MergeChoice> choice = AskMerge(this, *pr, methods_);
-    if (!choice) return;
+    const PullRequest* selected = Selected();
+    if (!selected || !client_ || selected->state != PullState::Open) return;
+    const PullRequest                pull   = *selected;
+    const PullRequest* const         pr     = &pull;
+    const std::optional<MergeChoice> choice = AskMerge(this, pull, methods_);
+    if (!choice || !client_) return;
     SetStatusText(L"Merging #" + std::to_wstring(pr->number) + L"...");
     action_.Run(
         [client = *client_, pr = *pr, choice = *choice,
