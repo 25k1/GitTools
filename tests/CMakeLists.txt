@@ -19,6 +19,9 @@ add_executable(gittools_tests
     TranscriptTests.cpp
     UniqueHandleTests.cpp
 )
+if(GITTOOLS_FORGE)
+    target_sources(gittools_tests PRIVATE ForgeTests.cpp)
+endif()
 gittools_configure_target(gittools_tests)
 target_include_directories(gittools_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")
 target_compile_options(gittools_tests PRIVATE "$<$<CXX_COMPILER_ID:Clang>:-Wno-#warnings>")

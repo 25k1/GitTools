@@ -34,10 +34,10 @@ build.bat
 
 ### Linux
 
-Requires CMake 3.25+, GCC 13+ or Clang 19+, pkg-config and the GTK 3 and zlib development packages. On Debian or Ubuntu:
+Requires CMake 3.25+, GCC 13+ or Clang 19+, pkg-config and the GTK 3, zlib and libcurl development packages (configure with `-DGITTOOLS_FORGE=OFF` to build without libcurl and the GitHub and Gitea features). On Debian or Ubuntu:
 
 ```
-sudo apt install build-essential cmake ninja-build pkg-config libgtk-3-dev zlib1g-dev
+sudo apt install build-essential cmake ninja-build pkg-config libgtk-3-dev zlib1g-dev libcurl4-openssl-dev
 ./build.sh
 ```
 

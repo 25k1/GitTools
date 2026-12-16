@@ -80,6 +80,7 @@ option(GITTOOLS_VFE "Drop unused virtual functions with clang LTO" ON)
 option(GITTOOLS_LINK_MAP "Write gittools.map next to the executable" OFF)
 option(GITTOOLS_APP "Build the gittools application (needs wxWidgets)" ON)
 option(GITTOOLS_TESTS "Build the unit tests" OFF)
+option(GITTOOLS_FORGE "GitHub, Gitea and Redmine integration (needs libcurl on Linux)" ON)
 option(GITTOOLS_WERROR "Treat compiler warnings in gittools code as errors" OFF)
 set(GITTOOLS_SANITIZE "" CACHE STRING "Sanitizers for GCC/Clang builds, e.g. address,undefined")
 if(GITTOOLS_STATIC_CRT)
@@ -327,6 +328,36 @@ else()
 endif()
 
 include(FetchContent)
+
+if(GITTOOLS_FORGE)
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR do-not-add-subdirectory
+    )
+    FetchContent_MakeAvailable(nlohmann_json)
+    target_sources(gittools_core PRIVATE
+        src/forge/Auth.cpp
+        src/forge/Forge.cpp
+        src/forge/Http.cpp
+        src/forge/Json.cpp
+        ${GITTOOLS_PLATFORM_DIR}/Http.cpp
+    )
+    target_include_directories(gittools_core SYSTEM PUBLIC
+        "${nlohmann_json_SOURCE_DIR}/include")
+    target_compile_definitions(gittools_core PUBLIC
+        GITTOOLS_FORGE=1
+        JSON_USE_IMPLICIT_CONVERSIONS=0
+    )
+    if(WIN32)
+        target_link_libraries(gittools_core PUBLIC winhttp)
+    else()
+        find_package(CURL REQUIRED)
+        target_link_libraries(gittools_core PUBLIC CURL::libcurl)
+    endif()
+endif()
 
 if(GITTOOLS_TESTS)
     enable_testing()
