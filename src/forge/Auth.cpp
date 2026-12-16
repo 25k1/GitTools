@@ -97,14 +97,20 @@ std::wstring ForgeAccount(const RemoteRepo& repo, const std::wstring& cwd) {
     return Trim(std::wstring_view(accounts).substr(0, accounts.find(L',')));
 }
 
-std::optional<ForgeCredential> FindForgeCredential(ForgeKind kind, const RemoteRepo& repo,
-                                                   const std::wstring& cwd) {
+std::optional<ForgeCredential> FindHostCredential(const RemoteRepo&   repo,
+                                                  const std::wstring& cwd) {
     const std::wstring user = ForgeAccount(repo, cwd);
     if (auto credential = FromGitCredential(repo, user, cwd)) return credential;
     if (std::wstring token = Trim(ConfigGet(HostKey(repo) + L".token")); !token.empty()) {
         return ForgeCredential{user, std::move(token),
                                L"gittools." + HostKey(repo) + L".token"};
     }
+    return std::nullopt;
+}
+
+std::optional<ForgeCredential> FindForgeCredential(ForgeKind kind, const RemoteRepo& repo,
+                                                   const std::wstring& cwd) {
+    if (auto credential = FindHostCredential(repo, cwd)) return credential;
     return FromEnvironment(kind);
 }
 

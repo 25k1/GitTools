@@ -343,11 +343,14 @@ if(GITTOOLS_FORGE)
         src/forge/Checks.cpp
         src/forge/Dates.cpp
         src/forge/Forge.cpp
+        src/forge/ForgeTracker.cpp
         src/forge/Http.cpp
         src/forge/Issues.cpp
         src/forge/Json.cpp
         src/forge/Markdown.cpp
         src/forge/PullRequests.cpp
+        src/forge/Redmine.cpp
+        src/forge/Tracker.cpp
         ${GITTOOLS_PLATFORM_DIR}/Http.cpp
     )
     target_include_directories(gittools_core SYSTEM PUBLIC

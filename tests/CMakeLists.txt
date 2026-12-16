@@ -21,7 +21,8 @@ add_executable(gittools_tests
 )
 if(GITTOOLS_FORGE)
     target_sources(gittools_tests PRIVATE ForgeTests.cpp ForgePullTests.cpp
-        ForgeCheckTests.cpp ForgeIssueTests.cpp)
+        ForgeCheckTests.cpp ForgeIssueTests.cpp
+        ForgeRedmineTests.cpp)
 endif()
 gittools_configure_target(gittools_tests)
 target_include_directories(gittools_tests SYSTEM PRIVATE "${doctest_SOURCE_DIR}")

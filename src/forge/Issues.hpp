@@ -18,6 +18,7 @@ struct Issue {
     std::wstring              url;
     bool                      open   = true;
     bool                      isPull = false;
+    std::wstring              status;
     std::vector<std::wstring> labels;
     std::vector<std::wstring> assignees;
     std::wstring              milestone;

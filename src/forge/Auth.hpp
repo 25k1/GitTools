@@ -27,6 +27,9 @@ struct ForgeCredential {
 
 [[nodiscard]] std::wstring ForgeAccount(const RemoteRepo& repo, const std::wstring& cwd);
 
+[[nodiscard]] std::optional<ForgeCredential> FindHostCredential(const RemoteRepo&   repo,
+                                                                const std::wstring& cwd);
+
 [[nodiscard]] std::optional<ForgeCredential> FindForgeCredential(ForgeKind           kind,
                                                                  const RemoteRepo&   repo,
                                                                  const std::wstring& cwd);
