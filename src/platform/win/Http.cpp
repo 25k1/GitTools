@@ -105,6 +105,11 @@ GitResult<HttpResponse> HttpSend(const HttpRequest& request, ProcessCanceller* c
         info.lpszProxy    = proxy.data();
         WinHttpSetOption(req.Get(), WINHTTP_OPTION_PROXY, &info, sizeof(info));
     }
+    if (!request.followRedirects) {
+        DWORD policy = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
+        WinHttpSetOption(req.Get(), WINHTTP_OPTION_REDIRECT_POLICY, &policy,
+                         sizeof(policy));
+    }
     const int timeout = request.timeoutSeconds * 1000;
     WinHttpSetTimeouts(req.Get(), timeout, timeout, timeout, timeout);
 

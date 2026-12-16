@@ -18,7 +18,8 @@ struct HttpRequest {
     HttpHeaders  headers;
     std::string  body;
     std::wstring proxy;
-    int          timeoutSeconds = 30;
+    int          timeoutSeconds  = 30;
+    bool         followRedirects = true;
 };
 
 struct HttpResponse {
