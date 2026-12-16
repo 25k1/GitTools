@@ -351,6 +351,7 @@ if(GITTOOLS_FORGE)
         src/forge/PullRequests.cpp
         src/forge/PushNotes.cpp
         src/forge/Redmine.cpp
+        src/forge/Reviews.cpp
         src/forge/Tracker.cpp
         ${GITTOOLS_PLATFORM_DIR}/Http.cpp
     )
