@@ -340,9 +340,12 @@ if(GITTOOLS_FORGE)
     FetchContent_MakeAvailable(nlohmann_json)
     target_sources(gittools_core PRIVATE
         src/forge/Auth.cpp
+        src/forge/Dates.cpp
         src/forge/Forge.cpp
         src/forge/Http.cpp
         src/forge/Json.cpp
+        src/forge/Markdown.cpp
+        src/forge/PullRequests.cpp
         ${GITTOOLS_PLATFORM_DIR}/Http.cpp
     )
     target_include_directories(gittools_core SYSTEM PUBLIC

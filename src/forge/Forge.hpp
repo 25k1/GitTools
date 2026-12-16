@@ -8,6 +8,7 @@
 #include <optional>
 #include <string>
 #include <string_view>
+#include <vector>
 
 namespace git_tools {
 
@@ -55,6 +56,19 @@ public:
 
     [[nodiscard]] GitResult<Json> GetJson(const std::wstring& url,
                                           ProcessCanceller*   cancel) const;
+
+    [[nodiscard]] GitResult<std::vector<Json>> GetPages(std::wstring      url,
+                                                        ProcessCanceller* cancel,
+                                                        size_t maxPages = 20) const;
+
+    [[nodiscard]] GitResult<Json> SendJson(std::wstring method, std::wstring url,
+                                           const Json&       body,
+                                           ProcessCanceller* cancel) const;
+
+    [[nodiscard]] GitResult<std::string> GetText(std::wstring url, std::string accept,
+                                                 ProcessCanceller* cancel) const;
+
+    [[nodiscard]] std::wstring PageQuery() const;
 
 private:
     ForgeTarget                    target_;

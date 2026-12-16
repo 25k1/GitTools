@@ -208,4 +208,47 @@ GitResult<Json> ForgeClient::GetJson(const std::wstring& url,
         GitError{target_.repo.host + L" sent a response that is not JSON."});
 }
 
+GitResult<std::vector<Json>> ForgeClient::GetPages(std::wstring      url,
+                                                   ProcessCanceller* cancel,
+                                                   size_t            maxPages) const {
+    std::vector<Json> items;
+    for (size_t page = 0; page < maxPages && !url.empty(); ++page) {
+        GitResult<HttpResponse> response = Send(Request(L"GET", url), cancel);
+        if (!response) return std::unexpected(response.error());
+        std::optional<Json> body = ParseJson(response->body);
+        if (!body || !body->is_array()) {
+            return std::unexpected(GitError{
+                target_.repo.host + L" sent a response that is not a JSON list."});
+        }
+        if (body->empty()) break;
+        for (Json& item : *body) items.push_back(std::move(item));
+        url = Utf8ToWide(NextPageUrl(response->Header("link")));
+    }
+    return items;
+}
+
+GitResult<Json> ForgeClient::SendJson(std::wstring method, std::wstring url,
+                                      const Json& body, ProcessCanceller* cancel) const {
+    GitResult<HttpResponse> response = Send(
+        Request(std::move(method), std::move(url), DumpJson(body)), cancel);
+    if (!response) return std::unexpected(response.error());
+    if (response->body.empty()) return Json();
+    return ParseJson(response->body).value_or(Json());
+}
+
+GitResult<std::string> ForgeClient::GetText(std::wstring url, std::string accept,
+                                            ProcessCanceller* cancel) const {
+    HttpRequest request = Request(L"GET", std::move(url));
+    for (auto& [name, value] : request.headers) {
+        if (name == "Accept") value = std::move(accept);
+    }
+    GitResult<HttpResponse> response = Send(request, cancel);
+    if (!response) return std::unexpected(response.error());
+    return std::move(response->body);
+}
+
+std::wstring ForgeClient::PageQuery() const {
+    return target_.kind == ForgeKind::GitHub ? L"per_page=100" : L"limit=50";
+}
+
 }
