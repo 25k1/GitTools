@@ -349,6 +349,7 @@ if(GITTOOLS_FORGE)
         src/forge/Json.cpp
         src/forge/Markdown.cpp
         src/forge/PullRequests.cpp
+        src/forge/PushNotes.cpp
         src/forge/Redmine.cpp
         src/forge/Tracker.cpp
         ${GITTOOLS_PLATFORM_DIR}/Http.cpp
@@ -697,6 +698,7 @@ if(GITTOOLS_FORGE)
         src/ui/ForgeLogin.cpp
         src/ui/RedmineLogin.cpp
         src/ui/PullRequestWindow.cpp
+        src/ui/PushNotesDialog.cpp
     )
 endif()
 

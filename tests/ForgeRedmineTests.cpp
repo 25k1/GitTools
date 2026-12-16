@@ -1,5 +1,6 @@
 #include "TempRepo.hpp"
 #include "forge/ForgeTracker.hpp"
+#include "forge/PushNotes.hpp"
 #include "forge/Redmine.hpp"
 
 #include <doctest/doctest.h>
@@ -320,4 +321,55 @@ TEST_CASE("redmine and forge trackers tell their own references apart") {
     CHECK(forge.IsLocal({4, L"O/R", {}}));
     CHECK_FALSE(forge.IsLocal({4, L"x/y", {}}));
     CHECK(forge.RefUrl({4, L"x/y", {}}) == L"https://github.com/x/y/issues/4");
+}
+
+TEST_CASE("issue numbers are found in commit messages") {
+    CHECK(IssueNumbersIn(L"Fix the crash, refs #12 and fixes #7.") ==
+          std::vector<std::int64_t>{12, 7});
+    CHECK(IssueNumbersIn(L"(#3) #3 #4x a#5 o/r#6 &#38; ##7 #0 #") ==
+          std::vector<std::int64_t>{3});
+}
+
+TEST_CASE("pushed commits keep the ones that mention issues, oldest first") {
+    const std::wstring log = L"bbb\x1f"
+                             L"Second\x1f"
+                             L"Second\n\nrefs #4\x1e\n"
+                             L"aaa\x1f"
+                             L"First\x1f"
+                             L"First #4 #5\n\x1e\n"
+                             L"ccc\x1f"
+                             L"Plain\x1f"
+                             L"Plain\n\x1e";
+    const std::vector<PushedCommit> commits = ParsePushedCommits(log);
+    REQUIRE(commits.size() == 2);
+    CHECK(commits[0].sha == L"aaa");
+    CHECK(commits[0].issues == std::vector<std::int64_t>{4, 5});
+    CHECK(commits[1].subject == L"Second");
+
+    PushNotes notes;
+    notes.commits    = commits;
+    notes.commitBase = L"https://g/o/r/commit/";
+    CHECK(PushNoteText(notes, 4, L" Pushed to main. ") ==
+          L"Pushed to main.\n\n* aaa First - https://g/o/r/commit/aaa\n"
+          L"* bbb Second - https://g/o/r/commit/bbb");
+    notes.commitBase.clear();
+    CHECK(PushNoteText(notes, 5, {}) == L"* aaa First");
+}
+
+TEST_CASE("push notes are planned only for a redmine repository") {
+    const TempRepo repo("gittools-tests-redmine-push");
+    repo.Write("a.txt", "a\n");
+    repo.Commit(L"first refs #9");
+    CHECK_FALSE(PlanPushNotes(L"main", false, L"origin", repo.Path()));
+    REQUIRE(SaveRedmineLink({L"https://r.example.com", L"tools"}, repo.Path()));
+    repo.Git({L"remote", L"add", L"origin", L"https://github.com/o/r.git"});
+    const std::optional<PushNotes> notes = PlanPushNotes(L"main", false, L"origin",
+                                                         repo.Path());
+    REQUIRE(notes);
+    REQUIRE(notes->commits.size() == 1);
+    CHECK(notes->commits[0].issues == std::vector<std::int64_t>{9});
+    CHECK(notes->commitBase == L"https://github.com/o/r/commit/");
+    CHECK(notes->tracker->Project() == L"tools");
+    REQUIRE(SetIssueSource(L"forge", repo.Path()));
+    CHECK_FALSE(PlanPushNotes(L"main", false, L"origin", repo.Path()));
 }

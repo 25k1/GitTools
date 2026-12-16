@@ -808,10 +808,25 @@ GitResult<> RedmineTracker::UpdateIssue(std::int64_t                   number,
 
 GitResult<> RedmineTracker::Comment(std::int64_t number, const std::wstring& text,
                                     ProcessCanceller* cancel) const {
+    return Note(number, text, 0, cancel);
+}
+
+GitResult<std::vector<FieldChoice>> RedmineTracker::Statuses(
+    ProcessCanceller* cancel) const {
+    if (GitResult<RedmineNames> names = Names(cancel); !names) {
+        return std::unexpected(names.error());
+    }
+    std::lock_guard lock(cache_->mu);
+    return Choices(cache_->statuses);
+}
+
+GitResult<> RedmineTracker::Note(std::int64_t number, const std::wstring& text,
+                                 std::int64_t status, ProcessCanceller* cancel) const {
     Json body              = Json::object();
     body["issue"]          = Json::object();
     body["issue"]["notes"] = JsonWide(text);
-    GitResult<Json> sent   = client_.SendJson(
+    if (status > 0) body["issue"]["status_id"] = status;
+    GitResult<Json> sent = client_.SendJson(
         L"PUT", L"/issues/" + std::to_wstring(number) + L".json", body, cancel);
     if (!sent) return std::unexpected(sent.error());
     return {};

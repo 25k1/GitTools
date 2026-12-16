@@ -16,8 +16,10 @@
 
 #if GITTOOLS_FORGE
 #include "forge/PullRequests.hpp"
+#include "forge/PushNotes.hpp"
 #include "ui/IssuePicker.hpp"
 #include "ui/PullRequestWindow.hpp"
+#include "ui/PushNotesDialog.hpp"
 #endif
 
 #include <wx/button.h>
@@ -51,13 +53,6 @@ struct Loaded {
     OperationState            operation;
 };
 
-struct Committed {
-    GitResult<>                        commit;
-    std::optional<GitResult<PushPlan>> plan;
-    GitResult<>                        push;
-    bool                               offerPull = false;
-};
-
 bool OfferPullAfterPush(const std::wstring& cwd) {
 #if GITTOOLS_FORGE
     return ShouldOfferPullRequest(cwd, nullptr);
@@ -66,6 +61,41 @@ bool OfferPullAfterPush(const std::wstring& cwd) {
     return false;
 #endif
 }
+
+struct Pushed {
+    GitResult<> result;
+    bool        offerPull = false;
+#if GITTOOLS_FORGE
+    std::optional<PushNotes> notes{};
+#endif
+};
+
+Pushed PushAndLook(const PushPlan& plan, const std::wstring& remote,
+                   const std::wstring& cwd, ProcessCanceller& cancel) {
+    Pushed out;
+#if GITTOOLS_FORGE
+    std::optional<PushNotes> notes = PlanPushNotes(plan.branch, plan.hasUpstream, remote,
+                                                   cwd);
+#endif
+    out.result = Push(plan, remote, cwd);
+    if (!out.result) return out;
+    out.offerPull = OfferPullAfterPush(cwd);
+#if GITTOOLS_FORGE
+    if (notes) {
+        LoadPushNoteDetails(*notes, &cancel);
+        if (!notes->issues.empty()) out.notes = std::move(notes);
+    }
+#else
+    (void)cancel;
+#endif
+    return out;
+}
+
+struct Committed {
+    GitResult<>                        commit;
+    std::optional<GitResult<PushPlan>> plan{};
+    Pushed                             push{};
+};
 
 class CommitFrame : public ToolFrame {
 public:
@@ -91,6 +121,7 @@ private:
     void Commit(bool push);
     void FinishCommit(Committed done);
     void PushTo(const PushPlan& plan, const std::wstring& remote);
+    void AfterPush(Pushed pushed);
     void CloseOrOfferPull(bool offer);
 
     void ViewDiff();
@@ -344,13 +375,12 @@ void CommitFrame::Commit(bool push) {
     }
     busy_ = true;
     RefreshStatus();
-    task_.Run([request, push, cwd = params_.repo.workTree](ProcessCanceller&) {
-        Committed done{CommitFiles(request, cwd), std::nullopt, {}};
+    task_.Run([request, push, cwd = params_.repo.workTree](ProcessCanceller& cancel) {
+        Committed done{CommitFiles(request, cwd)};
         if (!done.commit || !push) return done;
         done.plan = LoadPushPlan(cwd);
         if (*done.plan && ((*done.plan)->hasUpstream || !(*done.plan)->remote.empty())) {
-            done.push      = Push(**done.plan, (*done.plan)->remote, cwd);
-            done.offerPull = done.push && OfferPullAfterPush(cwd);
+            done.push = PushAndLook(**done.plan, (*done.plan)->remote, cwd, cancel);
         }
         return done;
     }, [this](Committed done) { FinishCommit(std::move(done)); });
@@ -375,10 +405,34 @@ void CommitFrame::FinishCommit(Committed done) {
             PushTo(plan, plan.remotes[*choice]);
             return;
         }
-    } else if (!done.push) {
-        ReportError(this, L"Push failed", done.push.error());
+    } else if (!done.push.result) {
+        ReportError(this, L"Push failed", done.push.result.error());
     }
-    CloseOrOfferPull(done.offerPull);
+    AfterPush(std::move(done.push));
+}
+
+void CommitFrame::AfterPush(Pushed pushed) {
+#if GITTOOLS_FORGE
+    if (pushed.notes) {
+        if (std::optional<PushNoteUpdate> update = AskPushNotes(this, *pushed.notes)) {
+            busy_ = true;
+            RefreshStatus();
+            task_.Run(
+                [notes  = std::move(*pushed.notes),
+                 update = std::move(*update)](ProcessCanceller& cancel) {
+                return SendPushNotes(notes, update, &cancel);
+            },
+                [this, offer = pushed.offerPull](GitResult<> sent) {
+                busy_ = false;
+                RefreshStatus();
+                if (!sent) ReportError(this, L"Updating the issues failed", sent.error());
+                CloseOrOfferPull(offer);
+            });
+            return;
+        }
+    }
+#endif
+    CloseOrOfferPull(pushed.offerPull);
 }
 
 void CommitFrame::CloseOrOfferPull(bool offer) {
@@ -396,20 +450,14 @@ void CommitFrame::CloseOrOfferPull(bool offer) {
 void CommitFrame::PushTo(const PushPlan& plan, const std::wstring& remote) {
     busy_ = true;
     RefreshStatus();
-    struct Pushed {
-        GitResult<> result;
-        bool        offerPull = false;
-    };
-    task_.Run([plan, remote, cwd = params_.repo.workTree](ProcessCanceller&) {
-        Pushed done{Push(plan, remote, cwd)};
-        done.offerPull = done.result && OfferPullAfterPush(cwd);
-        return done;
+    task_.Run([plan, remote, cwd = params_.repo.workTree](ProcessCanceller& cancel) {
+        return PushAndLook(plan, remote, cwd, cancel);
     }, [this](Pushed pushed) {
         busy_ = false;
         RefreshStatus();
         if (!pushed.result) ReportError(this, L"Push failed", pushed.result.error());
         NotifyRepositoryChanged();
-        CloseOrOfferPull(pushed.offerPull);
+        AfterPush(std::move(pushed));
     });
 }
 

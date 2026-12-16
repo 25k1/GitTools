@@ -161,6 +161,11 @@ public:
     [[nodiscard]] GitResult<>      SetOpen(std::int64_t number, bool open,
                                            ProcessCanceller* cancel) const override;
 
+    [[nodiscard]] GitResult<std::vector<FieldChoice>> Statuses(
+        ProcessCanceller* cancel) const;
+    [[nodiscard]] GitResult<> Note(std::int64_t number, const std::wstring& text,
+                                   std::int64_t status, ProcessCanceller* cancel) const;
+
     [[nodiscard]] bool LogsTime() const override { return true; }
     [[nodiscard]] GitResult<std::vector<FieldChoice>> TimeActivities(
         ProcessCanceller* cancel) const override;
