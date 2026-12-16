@@ -16,6 +16,8 @@ public:
     [[nodiscard]] std::wstring Title() const override;
     [[nodiscard]] bool HasCredential() const override { return client_.HasCredential(); }
     [[nodiscard]] std::wstring IssueUrl(std::int64_t number) const override;
+    [[nodiscard]] bool         IsLocal(const IssueRef& ref) const override;
+    [[nodiscard]] std::wstring RefUrl(const IssueRef& ref) const override;
 
     [[nodiscard]] GitResult<std::vector<Issue>> ListIssues(
         PullFilter filter, ProcessCanceller* cancel) const override;

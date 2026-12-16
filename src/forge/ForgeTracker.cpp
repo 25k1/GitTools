@@ -93,6 +93,14 @@ std::wstring ForgeTracker::IssueUrl(std::int64_t number) const {
     return client_.Target().repo.WebUrl() + L"/issues/" + std::to_wstring(number);
 }
 
+bool ForgeTracker::IsLocal(const IssueRef& ref) const {
+    return IsLocalIssueRef(ref, client_.Target().repo);
+}
+
+std::wstring ForgeTracker::RefUrl(const IssueRef& ref) const {
+    return IssueRefUrl(ref, client_.Target().repo);
+}
+
 GitResult<std::vector<Issue>> ForgeTracker::ListIssues(PullFilter        filter,
                                                        ProcessCanceller* cancel) const {
     return git_tools::ListIssues(client_, filter, cancel);

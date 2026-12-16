@@ -1,6 +1,6 @@
 #include "ui/ForgeRefs.hpp"
 
-#include "forge/Issues.hpp"
+#include "forge/Redmine.hpp"
 
 #include "ui/Announce.hpp"
 #include "ui/App.hpp"
@@ -61,13 +61,17 @@ void RefOpener::Open(wxTextCtrl* text, bool browser) {
     task_.Run(
         [ref = *ref, browser,
          cwd = repo_.cwd](ProcessCanceller& cancel) -> GitResult<Resolved> {
-        GitResult<ForgeTarget> target = FindForge(cwd, &cancel);
-        if (!target) return std::unexpected(target.error());
+        GitResult<TrackerPtr> tracker = OpenTracker(cwd, &cancel);
+        if (!tracker) return std::unexpected(tracker.error());
         Resolved out;
-        out.url = IssueRefUrl(ref, target->repo);
-        if (browser || !IsLocalIssueRef(ref, target->repo)) return out;
-        const ForgeClient client = ForgeClient::For(*target, cwd);
-        GitResult<Issue>  issue  = LoadIssue(client, ref.number, &cancel);
+        out.url = (*tracker)->RefUrl(ref);
+        if (out.url.empty()) {
+            return std::unexpected(GitError{L"#" + std::to_wstring(ref.number) + L" in " +
+                                            ref.ownerRepo + L" is not on " +
+                                            (*tracker)->Title() + L"."});
+        }
+        if (browser || !(*tracker)->IsLocal(ref)) return out;
+        GitResult<Issue> issue = (*tracker)->LoadIssue(ref.number, &cancel);
         if (!issue) return std::unexpected(issue.error());
         out.number = issue->number;
         out.isPull = issue->isPull;

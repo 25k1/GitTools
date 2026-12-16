@@ -517,6 +517,17 @@ std::wstring RedmineTracker::IssueUrl(std::int64_t number) const {
     return client_.Url() + L"/issues/" + std::to_wstring(number);
 }
 
+bool RedmineTracker::IsLocal(const IssueRef& ref) const {
+    if (ref.number <= 0 || !ref.ownerRepo.empty()) return false;
+    return ref.url.empty() ||
+           ToLower(ref.url).starts_with(ToLower(client_.Url() + L"/issues/"));
+}
+
+std::wstring RedmineTracker::RefUrl(const IssueRef& ref) const {
+    if (!ref.url.empty()) return ref.url;
+    return ref.ownerRepo.empty() ? IssueUrl(ref.number) : std::wstring();
+}
+
 GitResult<std::int64_t> RedmineTracker::ProjectId(ProcessCanceller* cancel) const {
     {
         std::lock_guard lock(cache_->mu);

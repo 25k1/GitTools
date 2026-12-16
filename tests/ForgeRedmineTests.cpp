@@ -302,3 +302,22 @@ TEST_CASE("a repository links a redmine project in its own config") {
     CHECK((*redmine)->Reference(4, {}) == L"#4");
     CHECK((*redmine)->LogsTime());
 }
+
+TEST_CASE("redmine and forge trackers tell their own references apart") {
+    const RedmineTracker redmine(RedmineClient(L"https://r.example.com", {}, {}),
+                                 L"tools");
+    CHECK(redmine.IsLocal({4, {}, {}}));
+    CHECK(redmine.IsLocal({4, {}, L"https://R.example.com/issues/4"}));
+    CHECK_FALSE(redmine.IsLocal({4, {}, L"https://github.com/o/r/issues/4"}));
+    CHECK_FALSE(redmine.IsLocal({4, L"o/r", {}}));
+    CHECK(redmine.RefUrl({4, {}, {}}) == L"https://r.example.com/issues/4");
+    CHECK(redmine.RefUrl({4, L"o/r", {}}).empty());
+
+    const ForgeTracker forge(ForgeClient(
+        {ForgeKind::GitHub, *ParseRemoteUrl(L"https://github.com/o/r.git"), L"origin"},
+        {}, {}));
+    CHECK(forge.IsLocal({4, {}, {}}));
+    CHECK(forge.IsLocal({4, L"O/R", {}}));
+    CHECK_FALSE(forge.IsLocal({4, L"x/y", {}}));
+    CHECK(forge.RefUrl({4, L"x/y", {}}) == L"https://github.com/x/y/issues/4");
+}

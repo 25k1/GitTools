@@ -47,6 +47,8 @@ public:
     [[nodiscard]] virtual std::wstring Title() const                       = 0;
     [[nodiscard]] virtual bool         HasCredential() const               = 0;
     [[nodiscard]] virtual std::wstring IssueUrl(std::int64_t number) const = 0;
+    [[nodiscard]] virtual bool         IsLocal(const IssueRef& ref) const  = 0;
+    [[nodiscard]] virtual std::wstring RefUrl(const IssueRef& ref) const   = 0;
     [[nodiscard]] virtual std::wstring Reference(std::int64_t        number,
                                                  const std::wstring& keyword) const;
 
