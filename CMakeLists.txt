@@ -695,6 +695,7 @@ if(GITTOOLS_FORGE)
         src/ui/IssuePicker.cpp
         src/ui/IssueWindow.cpp
         src/ui/ForgeLogin.cpp
+        src/ui/RedmineLogin.cpp
         src/ui/PullRequestWindow.cpp
     )
 endif()
