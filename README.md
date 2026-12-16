@@ -21,6 +21,8 @@ TortoiseGit's shell extension started hanging and crashing Explorer on my machin
 - **`git diff`** - optionally opens in gittools instead of the terminal pager (`gittools install-diff`, or File > Options): a list of the changed files with File and Edit menus, where `Enter` opens the selected files in the diff viewer (`Ctrl+A` selects all).
 - **Git's editor** - `gittools install-editor` makes gittools git's editor: commit, merge and tag messages open in a message dialog, `git rebase -i` opens the rebase window, and anything else goes to your previous editor.
 - **`git pr`** - pull request window for GitHub and Gitea: open, closed or all pull requests (`Ctrl+1`/`2`/`3`), the conversation (`H` and `Shift+H` move between entries) and the changed files (`Enter` shows the diff). Check out (`Ctrl+O`), create (`Ctrl+N`), comment (`Ctrl+M`), merge (`Ctrl+Shift+M`), close or reopen. Signing in takes an access token, or reuses a `gh` or `tea` login; File > Switch account picks another account for the repository. After `Commit and push` the commit window offers to create a pull request when the branch has none.
+- **`git is [NUMBER | new]`** - issue window for GitHub and Gitea: open, closed or all issues (`Ctrl+1`/`2`/`3`) and the conversation. Create (`Ctrl+N`), comment (`Ctrl+M`), edit labels, assignees and milestone (`Ctrl+E`), close or reopen, and create a branch for the issue (`Ctrl+B`, named like `42-crash-on-start` and started from the remote default branch).
+- **References** - in the log's message pane and in pull request and issue conversations, `Enter` on `#123`, `owner/repo#123` or an issue or pull request link opens it in gittools, and `Shift+Enter` opens it in the browser. In the commit window, typing `#` at the start of a word (or `Ctrl+I`) offers the open issues and pull requests to insert.
 - **`git ck [REVISION]`** - CI checks of a commit (default `HEAD`) on GitHub or Gitea, failures first. The log pane shows the job log without timestamps or colour codes; `F8` and `Shift+F8` move between error lines, `Ctrl+F8` and `Ctrl+Shift+F8` between steps. Re-run failed jobs (`Ctrl+R`), re-run all (`Ctrl+Shift+R`), re-run one job or cancel a run (GitHub Actions). The window refreshes while checks run and plays a sound and announces the result when they finish; moving through the list plays a short sound for passed, failed and running checks. `Ctrl+Shift+K` opens it from the log, branch and pull request windows, which also have a Checks column (hidden in the log by default).
 - **GitHub and Gitea** - `Ctrl+Shift+B` opens the selected commit (log), the file at the current line (diff viewer) or a branch compared with the default branch (branch window) in your browser; `Ctrl+Shift+P` in the branch window opens a new pull request page. Self-hosted Gitea servers are recognised automatically.
 - **Status bar** - shows the running git command and whether it succeeded, failed or was cancelled.
@@ -65,7 +67,7 @@ yourself as above: `gittools.exe` on Windows, `gittools-linux-x86_64` on Linux
 gittools install-alias
 ```
 
-That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb`, `git pr` and `git ck` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
+That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb`, `git pr`, `git is` and `git ck` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
 `gittools uninstall-alias` removes them.
 
 ## Subcommands
@@ -78,6 +80,7 @@ That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb`, `git pr` and `g
 | `gittools branch` | branch and tag window |
 | `gittools commit` | commit window |
 | `gittools pr` | pull request window |
+| `gittools issues [NUMBER \| new]` | issue window, optionally at an issue or with a new one |
 | `gittools checks [REVISION]` | ci checks window |
 | `gittools rebase [UPSTREAM]` | interactive rebase onto UPSTREAM (default: the upstream branch), or the conflict window when a rebase or merge is in progress |
 | `gittools install-alias` / `uninstall-alias` | add or remove the aliases |
@@ -115,6 +118,9 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.<host>.token` | none | API token for a server when git's credential helper has none; `GH_TOKEN`/`GITHUB_TOKEN` and `GITEA_TOKEN` also work |
 | `gittools.<host>.accounts` | none | Comma-separated account names on a server; the first is the default, and `gittools.<host>.account` in a repository's own config picks another |
 | `gittools.pullcolumns` | `state,checks,number,title,author,branch,updated,comments` | Columns of the pull request list |
+| `gittools.issuecolumns` | `state,number,title,author,labels,assignees,milestone,updated,comments` | Columns of the issue list |
+| `gittools.issuefilter` | `open` | Issues shown: `open`, `closed` or `all` |
+| `gittools.issuecomplete` | `true` | Offer issues and pull requests when `#` is typed in the commit message |
 | `gittools.checkcolumns` | `state,name,summary,duration,started` | Columns of the checks list |
 | `gittools.pullfilter` | `open` | Pull requests shown: `open`, `closed` or `all` |
 | `gittools.mergemethod`, `mergedeleteremote`, `mergedeletelocal` | `merge`, `true`, `true` | Merge dialog choices, remembered between merges |

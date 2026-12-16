@@ -16,6 +16,7 @@
 
 #if GITTOOLS_FORGE
 #include "forge/PullRequests.hpp"
+#include "ui/IssuePicker.hpp"
 #include "ui/PullRequestWindow.hpp"
 #endif
 
@@ -28,6 +29,7 @@
 
 #include <algorithm>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <utility>
@@ -112,6 +114,9 @@ private:
     BackgroundTask               loader_{this};
     BackgroundTask               task_{this};
     BackgroundTask               prefill_{this};
+#if GITTOOLS_FORGE
+    std::unique_ptr<IssuePicker> picker_;
+#endif
 };
 
 CommitFrame::CommitFrame(CommitWindowParams params)
@@ -125,6 +130,9 @@ CommitFrame::CommitFrame(CommitWindowParams params)
     message_ = new wxTextCtrl(panel, wxID_ANY, wxEmptyString, wxDefaultPosition,
                               wxDefaultSize, wxTE_MULTILINE);
     AddPane(message_, 30);
+#if GITTOOLS_FORGE
+    picker_ = std::make_unique<IssuePicker>(this, message_, params_.repo);
+#endif
 
     auto* options = new wxPanel(panel);
     auto* row     = new wxBoxSizer(wxHORIZONTAL);
@@ -174,9 +182,16 @@ std::vector<MenuSection> CommitFrame::Menus() {
     return {
         {L"&File", FileMenu(AppendGroup(commit, FileEntries()))},
         {L"&Edit",
-         AppendGroup(ScopedTo(files_, {{L"Copy &path\tCtrl+C", [this] { CopyPath(); },
-                                        SelectedEntry() != nullptr}}),
-         CheckEntries())},
+         AppendGroup(
+             AppendGroup(ScopedTo(files_, {{L"Copy &path\tCtrl+C", [this] { CopyPath(); },
+                                            SelectedEntry() != nullptr}}),
+         CheckEntries()),
+#if GITTOOLS_FORGE
+         picker_->Entries()
+#else
+             MenuEntries{}
+#endif
+                 )},
         {L"&View", {{L"&Refresh\tF5", [this] { Reload(); }}}},
     };
 }

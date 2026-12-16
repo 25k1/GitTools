@@ -258,12 +258,13 @@ std::wstring IssueRefUrl(const IssueRef& ref, const RemoteRepo& repo) {
 }
 
 GitResult<std::vector<Issue>> ListIssues(const ForgeClient& client, PullFilter filter,
-                                         ProcessCanceller* cancel) {
+                                         ProcessCanceller* cancel, bool withPulls) {
     const wchar_t*     state = filter == PullFilter::Open     ? L"open"
                                : filter == PullFilter::Closed ? L"closed"
                                                               : L"all";
     const ForgeKind    kind  = client.Target().kind;
     const std::wstring extra = kind == ForgeKind::GitHub ? L"&sort=updated&direction=desc"
+                               : withPulls               ? L""
                                                          : L"&type=issues";
     GitResult<std::vector<Json>> items = Pages(
         client, L"/issues?state=" + std::wstring(state) + extra, cancel, 10);
@@ -271,7 +272,7 @@ GitResult<std::vector<Issue>> ListIssues(const ForgeClient& client, PullFilter f
     std::vector<Issue> issues;
     for (const Json& item : *items) {
         Issue issue = ParseIssue(item, kind);
-        if (!issue.isPull) issues.push_back(std::move(issue));
+        if (withPulls || !issue.isPull) issues.push_back(std::move(issue));
     }
     return issues;
 }

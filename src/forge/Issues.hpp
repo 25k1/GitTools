@@ -91,7 +91,8 @@ struct IssueRef {
 
 [[nodiscard]] GitResult<std::vector<Issue>> ListIssues(const ForgeClient& client,
                                                        PullFilter         filter,
-                                                       ProcessCanceller*  cancel);
+                                                       ProcessCanceller*  cancel,
+                                                       bool withPulls = false);
 
 [[nodiscard]] GitResult<Issue> LoadIssue(const ForgeClient& client, std::int64_t number,
                                          ProcessCanceller* cancel);

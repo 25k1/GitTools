@@ -689,6 +689,7 @@ if(GITTOOLS_FORGE)
         src/ui/ForgeBrowse.cpp
         src/ui/ForgeForms.cpp
         src/ui/ForgeRefs.cpp
+        src/ui/IssuePicker.cpp
         src/ui/IssueWindow.cpp
         src/ui/ForgeLogin.cpp
         src/ui/PullRequestWindow.cpp
