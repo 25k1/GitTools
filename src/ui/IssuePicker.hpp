@@ -1,6 +1,6 @@
 #pragma once
 
-#include "forge/Issues.hpp"
+#include "forge/Tracker.hpp"
 #include "git/Git.hpp"
 
 #include "ui/BackgroundTask.hpp"
@@ -30,6 +30,7 @@ private:
     wxWindow*                         owner_;
     wxTextCtrl*                       text_;
     RepoContext                       repo_;
+    TrackerPtr                        tracker_;
     std::optional<std::vector<Issue>> issues_;
     bool                              loading_  = false;
     bool                              failed_   = false;
