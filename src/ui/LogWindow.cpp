@@ -15,6 +15,7 @@
 #include "ui/Columns.hpp"
 #include "ui/FilterDialog.hpp"
 #include "ui/FindDialog.hpp"
+#include "ui/ForgeBrowse.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogTopRows.hpp"
@@ -105,6 +106,7 @@ LogFrame::LogFrame(LogWindowParams params)
     Track(copier_);
     Track(finder_);
     Track(workTask_);
+    Track(browser_);
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
     find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
 
@@ -627,16 +629,19 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
         }
         return ChangesDiff{L"working tree",
                            {},
-                           WorkTreeDiff(entries, top_.HasHead(), params_.repo.workTree)};
+                           WorkTreeDiff(entries, top_.HasHead(), params_.repo.workTree),
+                           {}};
     }
     std::wstring origin;
     std::wstring sha;
+    std::wstring revision;
     if (const StashEntry* s = SelectedStash()) {
         origin = s->name;
         sha    = s->sha;
     } else if (const std::optional<Commit> c = SelectedCommit()) {
-        origin = c->shortSha;
-        sha    = c->fullSha;
+        origin   = c->shortSha;
+        sha      = c->fullSha;
+        revision = sha;
     } else {
         return std::nullopt;
     }
@@ -654,7 +659,8 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
                        [sha, paths = std::move(paths),
                         root = params_.repo.root](ProcessCanceller& cancel) {
         return LoadFilesDiff(sha, paths, root, &cancel);
-    }};
+    },
+                       revision};
 }
 
 std::wstring LogFrame::CommitText(const Commit& c, CommitPart part) const {
@@ -683,6 +689,16 @@ void LogFrame::CopyCommitText(CommitPart part) {
     });
 }
 
+void LogFrame::OpenCommitInBrowser() {
+#if GITTOOLS_FORGE
+    if (SelectedIndex() < 0) return;
+    OpenForgePage(this, browser_, params_.repo.root, {},
+                  [sha = SelectedSha()](const ForgeTarget& target, ProcessCanceller&) {
+        return GitResult<std::wstring>(CommitUrl(target.kind, target.repo, sha));
+    });
+#endif
+}
+
 MenuEntries LogFrame::CommitEntries() {
     const bool selected = SelectedIndex() >= 0;
     const auto copy     = [this](CommitPart part) {
@@ -694,6 +710,11 @@ MenuEntries LogFrame::CommitEntries() {
         {L"Copy &author",         copy(CommitPart::Author),  selected},
         {L"Copy author &email",   copy(CommitPart::Email),   selected},
     };
+#if GITTOOLS_FORGE
+    entries.push_back(kMenuSeparator);
+    entries.push_back({L"Open commit in &browser\tCtrl+Shift+B",
+                       [this] { OpenCommitInBrowser(); }, selected});
+#endif
     return ScopedTo(commits_, std::move(entries));
 }
 

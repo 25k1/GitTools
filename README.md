@@ -20,6 +20,7 @@ TortoiseGit's shell extension started hanging and crashing Explorer on my machin
 - **Diff viewer** - select one or more files to read their diffs together. Find with `Ctrl+F`. `Ctrl+E` opens the file in your editor, and `Ctrl+Shift+E` opens it at the matching line of the real file. Added and removed lines play a sound as you arrow through them, and `Ctrl+I` hides the `+`/`-` markers while keeping the sounds; `Ctrl+Shift+C` still copies with markers. Long lines can be wrapped at a set width; the wrapped part of a line starts with its marker and `> ` (copying gives the original line). `H`, `F` and `C` jump to the next hunk, file or change (`Shift` for previous), `Ctrl+G` goes to a line. Every command is also in the menu bar and the context menu.
 - **`git diff`** - optionally opens in gittools instead of the terminal pager (`gittools install-diff`, or File > Options): a list of the changed files with File and Edit menus, where `Enter` opens the selected files in the diff viewer (`Ctrl+A` selects all).
 - **Git's editor** - `gittools install-editor` makes gittools git's editor: commit, merge and tag messages open in a message dialog, `git rebase -i` opens the rebase window, and anything else goes to your previous editor.
+- **GitHub and Gitea** - `Ctrl+Shift+B` opens the selected commit (log), the file at the current line (diff viewer) or a branch compared with the default branch (branch window) in your browser; `Ctrl+Shift+P` in the branch window opens a new pull request page. Self-hosted Gitea servers are recognised automatically.
 - **Status bar** - shows the running git command and whether it succeeded, failed or was cancelled.
 
 ## Build
@@ -106,6 +107,9 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.signoff` | `false` | Add a Signed-off-by line in the commit window |
 | `gittools.letternav` | `true` | In the rebase list, letters move between rows; when `false`, `P`, `R`, `E`, `S`, `F` and `D` set the action |
 | `gittools.rebaseautosquash`, `rebaseautostash`, `rebaseupdaterefs`, `rebasekeepbase` | `false` | Rebase window options, remembered between runs |
+| `gittools.<host>.forge` | auto-detect | `github` or `gitea` for a server, e.g. `gittools.git.example.com.forge`; detected and saved on first use |
+| `gittools.<host>.token` | none | API token for a server when git's credential helper has none; `GH_TOKEN`/`GITHUB_TOKEN` and `GITEA_TOKEN` also work |
+| `gittools.<host>.accounts` | none | Comma-separated account names on a server; the first is the default, and `gittools.<host>.account` in a repository's own config picks another |
 | `gittools.debug` | `false` | Show the Output pane with the full git transcript |
 
 Quote the editor path only if it contains spaces:

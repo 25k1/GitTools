@@ -11,12 +11,6 @@
 
 namespace git_tools {
 
-struct ForgeTarget {
-    ForgeKind    kind = ForgeKind::GitHub;
-    RemoteRepo   repo;
-    std::wstring remote;
-};
-
 [[nodiscard]] std::wstring PreferredRemote(const std::wstring& cwd);
 
 [[nodiscard]] GitResult<RemoteRepo> RemoteRepoOf(const std::wstring& remote,
@@ -29,10 +23,15 @@ struct ForgeTarget {
                                                     ProcessCanceller*   cancel);
 
 [[nodiscard]] GitResult<ForgeTarget> FindForge(const std::wstring& cwd,
-                                               ProcessCanceller*   cancel);
+                                               ProcessCanceller*   cancel,
+                                               const std::wstring& remote = {});
 
 [[nodiscard]] std::wstring ForgeErrorMessage(const HttpResponse& response,
                                              std::wstring_view   host);
+
+[[nodiscard]] GitResult<std::wstring> DefaultBranch(const ForgeTarget&  target,
+                                                    const std::wstring& cwd,
+                                                    ProcessCanceller*   cancel);
 
 class ForgeClient {
 public:
@@ -41,6 +40,7 @@ public:
 
     [[nodiscard]] static GitResult<ForgeClient> Connect(const std::wstring& cwd,
                                                         ProcessCanceller*   cancel);
+    [[nodiscard]] static ForgeClient For(ForgeTarget target, const std::wstring& cwd);
 
     [[nodiscard]] const ForgeTarget& Target() const { return target_; }
     [[nodiscard]] bool         HasCredential() const { return credential_.has_value(); }

@@ -233,7 +233,8 @@ std::optional<ChangesDiff> ConflictFrame::DiffOf(const std::vector<size_t>& rows
     for (size_t row : rows) {
         if (row < entries_.size()) selected.push_back(entries_[row]);
     }
-    return ChangesDiff{L"working tree", {}, WorkTreeDiff(selected, true, repo_.workTree)};
+    return ChangesDiff{
+        L"working tree", {}, WorkTreeDiff(selected, true, repo_.workTree), {}};
 }
 
 }

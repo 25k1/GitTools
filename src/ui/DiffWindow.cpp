@@ -12,6 +12,7 @@
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/FindDialog.hpp"
+#include "ui/ForgeBrowse.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/MenuFrame.hpp"
 #include "ui/Widgets.hpp"
@@ -96,6 +97,8 @@ private:
     void        OpenFindDialog();
     bool        EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
     void        OpenEditor(bool atLine);
+    bool        BrowsableFileAtCaret(DiffLocation& loc) const;
+    void        OpenFileInBrowser();
     void        CopyText(bool withMarkers);
     MenuEntries NavigateEntries();
     void        JumpTo(const std::vector<size_t>& marks, bool forward);
@@ -106,6 +109,7 @@ private:
 
     std::wstring                          diff_;
     std::wstring                          workTree_;
+    std::wstring                          revision_;
     std::vector<FileDiff>                 files_;
     wxTextCtrl*                           edit_      = nullptr;
     long                                  lastLine_  = -1;
@@ -118,12 +122,14 @@ private:
     std::wstring                          text_;
     FindParams                            find_;
     BackgroundTask                        task_{this};
+    BackgroundTask                        browser_{this};
     std::chrono::steady_clock::time_point keyMenuClosed_;
 };
 
 DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
     : MenuFrame(owner, params.title, wxSize(1030, 780), kDiffWindowKey),
-      workTree_(params.workTree) {
+      workTree_(params.workTree),
+      revision_(params.revision) {
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
     find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
     markers_         = ConfigGetBool(kDiffMarkersKey, true);
@@ -153,6 +159,7 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
         SetDiff(params.diffText);
     }
     Track(task_);
+    Track(browser_);
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(edit_, 1, wxEXPAND);
@@ -280,11 +287,17 @@ MenuEntries DiffFrame::EditorEntries() {
     DiffLocation loc;
     std::wstring path;
     const bool   canEdit = EditableFileAtCaret(loc, path);
-    return {
+    MenuEntries  entries = {
         {L"Open &file in editor\tCtrl+E",               [this] { OpenEditor(false); }, canEdit},
         {L"Open editor on current &line\tCtrl+Shift+E", [this] { OpenEditor(true); },
          canEdit                                                                              },
     };
+#if GITTOOLS_FORGE
+    entries.push_back({L"Open file in &browser\tCtrl+Shift+B", [this] {
+        OpenFileInBrowser();
+    }, !revision_.empty() && !workTree_.empty()});
+#endif
+    return entries;
 }
 
 bool DiffFrame::CaretXY(long& column, long& line) const {
@@ -490,6 +503,30 @@ void DiffFrame::OpenEditor(bool atLine) {
     }
 
     EditFile(this, full, atLine ? LineInFile(loc, full) : 0);
+}
+
+bool DiffFrame::BrowsableFileAtCaret(DiffLocation& loc) const {
+    SourcePos pos;
+    if (revision_.empty() || workTree_.empty() || !CaretSource(pos)) return false;
+    loc = LocateInDiff(diff_, files_, pos.line);
+    return !loc.path.empty();
+}
+
+void DiffFrame::OpenFileInBrowser() {
+#if GITTOOLS_FORGE
+    DiffLocation loc;
+    if (!BrowsableFileAtCaret(loc)) {
+        wxBell();
+        return;
+    }
+    OpenForgePage(this, browser_, workTree_, {},
+                  [revision = revision_, path = loc.path,
+                   line = static_cast<size_t>(std::max(loc.line, 0))](
+                      const ForgeTarget& target, ProcessCanceller&) {
+        return GitResult<std::wstring>(
+            FileUrl(target.kind, target.repo, revision, path, line));
+    });
+#endif
 }
 
 void DiffFrame::CopyText(bool withMarkers) {

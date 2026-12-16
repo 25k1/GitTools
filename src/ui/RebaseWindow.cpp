@@ -402,6 +402,7 @@ void RebaseFrame::ViewCommit() {
     DiffWindowParams p;
     p.title    = L"Diff: " + item->sha + L" " + item->subject;
     p.workTree = params_.repo.workTree;
+    p.revision = item->fullSha;
     p.load     = [sha = item->fullSha.empty() ? item->sha : item->fullSha,
               cwd = params_.repo.cwd](ProcessCanceller& cancel) {
         return LoadCommitDiff(sha, cwd, &cancel);

@@ -107,6 +107,7 @@ void ChangeList::OpenDiff() {
     p.diffText = std::move(diff->text);
     p.load     = std::move(diff->load);
     p.workTree = workTree_;
+    p.revision = std::move(diff->revision);
     ShowDiffWindow(wxGetTopLevelParent(this), p);
 }
 

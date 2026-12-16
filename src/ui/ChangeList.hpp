@@ -16,6 +16,7 @@ struct ChangesDiff {
     std::wstring origin;
     std::wstring text;
     DiffLoad     load;
+    std::wstring revision;
 };
 
 class ChangeList : public VirtualList {

@@ -6,6 +6,7 @@
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/Columns.hpp"
+#include "ui/ForgeBrowse.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogWindow.hpp"
@@ -140,6 +141,7 @@ private:
     void NewBranch();
     void NewTag();
     void DeleteSelected();
+    void BrowseBranch(bool pullRequest);
 
     BranchWindowParams  params_;
     RefFilter           filter_ = LoadRefFilter();
@@ -149,6 +151,7 @@ private:
     VirtualList*        list_      = nullptr;
     BackgroundTask      task_{this};
     BackgroundTask      logOpener_{this};
+    BackgroundTask      browser_{this};
 };
 
 BranchFrame::BranchFrame(BranchWindowParams params)
@@ -179,6 +182,7 @@ BranchFrame::BranchFrame(BranchWindowParams params)
     });
     Track(task_);
     Track(logOpener_);
+    Track(browser_);
     Finish(list_);
 }
 
@@ -227,12 +231,52 @@ MenuEntries BranchFrame::ActionEntries() {
                        {L"&New branch...\tCtrl+N",                      [this] { NewBranch(); }, r != nullptr},
                        {L"New &tag...\tCtrl+T",                         [this] { NewTag(); },    r != nullptr},
     });
+#if GITTOOLS_FORGE
+    entries.insert(entries.end(),
+                   {
+                       kMenuSeparator,
+                       {L"Compare in &browser\tCtrl+Shift+B",
+                         [this] { BrowseBranch(false); }, r != nullptr                },
+                       {L"Create &pull request in browser\tCtrl+Shift+P",
+                         [this] { BrowseBranch(true); },  r && r->kind != RefKind::Tag},
+                       kMenuSeparator,
+    });
+#endif
     const MenuEntries remove = ScopedTo(
         list_, {
                    {L"Delet&e\tDel", [this] { DeleteSelected(); }, other}
     });
     entries.insert(entries.end(), remove.begin(), remove.end());
     return entries;
+}
+
+void BranchFrame::BrowseBranch(bool pullRequest) {
+#if GITTOOLS_FORGE
+    const RefInfo* r = SelectedRef();
+    if (!r) return;
+    std::wstring remote;
+    std::wstring head = r->name;
+    if (r->kind == RefKind::Remote) {
+        remote = RemoteOf(*r);
+        head   = RemoteBranchOf(*r);
+    } else if (r->kind == RefKind::Local) {
+        const size_t slash = r->upstream.find(L'/');
+        if (slash == std::wstring::npos) {
+            ShowError(this, L"Open in browser",
+                      r->name + L" has no upstream branch. Push it first.");
+            return;
+        }
+        remote = r->upstream.substr(0, slash);
+        head   = r->upstream.substr(slash + 1);
+    }
+    OpenForgePage(this, browser_, params_.repo.cwd, remote,
+                  [cwd = params_.repo.cwd, head, pullRequest](const ForgeTarget& target,
+                                                              ProcessCanceller&  cancel) {
+        return BranchCompareUrl(target, cwd, head, pullRequest, cancel);
+    });
+#else
+    (void)pullRequest;
+#endif
 }
 
 MenuEntries BranchFrame::CopyEntries() {

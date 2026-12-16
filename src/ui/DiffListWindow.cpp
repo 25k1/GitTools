@@ -79,7 +79,7 @@ std::optional<ChangesDiff> DiffListFrame::DiffOf(const std::vector<size_t>& rows
     for (size_t row : rows) {
         text += diff.substr(files_[row].offset, files_[row].length);
     }
-    return ChangesDiff{params_.origin, std::move(text), {}};
+    return ChangesDiff{params_.origin, std::move(text), {}, {}};
 }
 
 }
@@ -90,6 +90,7 @@ void ShowDiffList(DiffListParams params) {
         ShowDiffWindow(nullptr, {ListTitle(params.origin),
                                  std::move(params.diffText),
                                  std::move(params.workTree),
+                                 {},
                                  {}});
         return;
     }

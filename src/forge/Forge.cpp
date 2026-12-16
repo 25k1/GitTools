@@ -80,9 +80,10 @@ GitResult<ForgeKind> ResolveForgeKind(const RemoteRepo& repo, const std::wstring
                  ForgeKey(repo) + L" to github or gitea."});
 }
 
-GitResult<ForgeTarget> FindForge(const std::wstring& cwd, ProcessCanceller* cancel) {
+GitResult<ForgeTarget> FindForge(const std::wstring& cwd, ProcessCanceller* cancel,
+                                 const std::wstring& remote) {
     ForgeTarget target;
-    target.remote              = PreferredRemote(cwd);
+    target.remote              = remote.empty() ? PreferredRemote(cwd) : remote;
     GitResult<RemoteRepo> repo = RemoteRepoOf(target.remote, cwd);
     if (!repo) return std::unexpected(repo.error());
     target.repo               = std::move(*repo);
@@ -90,6 +91,26 @@ GitResult<ForgeTarget> FindForge(const std::wstring& cwd, ProcessCanceller* canc
     if (!kind) return std::unexpected(kind.error());
     target.kind = *kind;
     return target;
+}
+
+GitResult<std::wstring> DefaultBranch(const ForgeTarget& target, const std::wstring& cwd,
+                                      ProcessCanceller* cancel) {
+    const std::wstring prefix = target.remote + L"/";
+    const std::wstring head   = GitOutput({L"symbolic-ref", L"--quiet", L"--short",
+                                           L"refs/remotes/" + target.remote + L"/HEAD"},
+                                          cwd);
+    if (head.starts_with(prefix) && head.size() > prefix.size()) {
+        return head.substr(prefix.size());
+    }
+    const ForgeClient client = ForgeClient::For(target, cwd);
+    GitResult<Json>   repo   = client.GetJson(client.RepoApiUrl(L""), cancel);
+    if (!repo) return std::unexpected(repo.error());
+    std::wstring branch = JsonString(*repo, "default_branch");
+    if (branch.empty()) {
+        return std::unexpected(GitError{L"Failed to find the default branch of " +
+                                        target.repo.WebUrl() + L"."});
+    }
+    return branch;
 }
 
 std::wstring ForgeErrorMessage(const HttpResponse& response, std::wstring_view host) {
@@ -122,10 +143,14 @@ GitResult<ForgeClient> ForgeClient::Connect(const std::wstring& cwd,
                                             ProcessCanceller*   cancel) {
     GitResult<ForgeTarget> target = FindForge(cwd, cancel);
     if (!target) return std::unexpected(target.error());
-    std::optional<ForgeCredential> credential = FindForgeCredential(target->kind,
-                                                                    target->repo, cwd);
-    std::wstring                   proxy      = HttpProxyFor(target->repo.webBase, cwd);
-    return ForgeClient(std::move(*target), std::move(credential), std::move(proxy));
+    return For(std::move(*target), cwd);
+}
+
+ForgeClient ForgeClient::For(ForgeTarget target, const std::wstring& cwd) {
+    std::optional<ForgeCredential> credential = FindForgeCredential(target.kind,
+                                                                    target.repo, cwd);
+    std::wstring                   proxy      = HttpProxyFor(target.repo.webBase, cwd);
+    return ForgeClient(std::move(target), std::move(credential), std::move(proxy));
 }
 
 std::wstring ForgeClient::ApiUrl(std::wstring_view path) const {

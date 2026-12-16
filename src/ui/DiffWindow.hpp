@@ -17,6 +17,7 @@ struct DiffWindowParams {
     std::wstring diffText;
     std::wstring workTree;
     DiffLoad     load;
+    std::wstring revision;
 };
 
 void ShowDiffWindow(wxWindow* owner, const DiffWindowParams& params);

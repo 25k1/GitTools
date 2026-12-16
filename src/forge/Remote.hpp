@@ -19,6 +19,12 @@ struct RemoteRepo {
     bool         operator==(const RemoteRepo&) const = default;
 };
 
+struct ForgeTarget {
+    ForgeKind    kind = ForgeKind::GitHub;
+    RemoteRepo   repo;
+    std::wstring remote;
+};
+
 [[nodiscard]] std::optional<RemoteRepo> ParseRemoteUrl(std::wstring_view url);
 
 [[nodiscard]] std::optional<ForgeKind> KnownForgeKind(std::wstring_view host);
