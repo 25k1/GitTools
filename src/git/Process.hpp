@@ -5,6 +5,7 @@
 #include <mutex>
 #include <string>
 #include <string_view>
+#include <utility>
 #include <vector>
 
 namespace git_tools {
@@ -68,6 +69,8 @@ private:
 
 using OutputSink = std::function<void(std::string_view)>;
 
+using ProcessEnv = std::vector<std::pair<std::wstring, std::wstring>>;
+
 inline OutputSink CollectOutput(std::string& out, const OutputSink& sink = {}) {
     return sink ? sink
                 : OutputSink([&out](std::string_view bytes) { out.append(bytes); });
@@ -78,6 +81,7 @@ ProcessResult RunProcess(const std::wstring&              executable,
                          StdioMode          stdio    = StdioMode::Capture,
                          ProcessCanceller*  cancel   = nullptr,
                          const OutputSink&  onStdout = {},
-                         const std::string* input    = nullptr);
+                         const std::string* input    = nullptr,
+                         const ProcessEnv*  env      = nullptr);
 
 }

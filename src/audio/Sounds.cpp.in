@@ -16,7 +16,8 @@ std::string_view Bytes(const unsigned char (&data)[N]) {
 
 std::string_view SoundBytes(Sound sound) {
     switch (sound) {
-@GITTOOLS_SOUND_CASES@    }
+@GITTOOLS_SOUND_CASES@        default: break;
+    }
     return {};
 }
 

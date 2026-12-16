@@ -1,4 +1,5 @@
 #include "git/Diff.hpp"
+#include "util/Text.hpp"
 
 #include <doctest/doctest.h>
 
@@ -144,4 +145,24 @@ TEST_CASE("NextLandmark moves forward and back and wraps only when asked") {
     CHECK(NextLandmark(marks, 3, false, false) == std::nullopt);
     CHECK(NextLandmark(marks, 3, false, true) == 13);
     CHECK(NextLandmark({}, 3, true, true) == std::nullopt);
+}
+
+TEST_CASE("NumberDiffLines gives each body line its old and new line") {
+    std::vector<std::wstring> lines;
+    for (std::wstring_view line : Split(SeparateFileDiffs(kTwoFiles), L'\n')) {
+        lines.emplace_back(line);
+    }
+    const std::vector<DiffLineNumber> numbers = NumberDiffLines(lines);
+    REQUIRE(numbers.size() == lines.size());
+    CHECK(numbers[0].file == 0);
+    CHECK(numbers[4].newLine == 0);
+    CHECK((numbers[5].oldLine == 1 && numbers[5].newLine == 1));
+    CHECK((numbers[6].oldLine == 2 && numbers[6].newLine == 0));
+    CHECK((numbers[7].oldLine == 0 && numbers[7].newLine == 2));
+    CHECK((numbers[8].oldLine == 0 && numbers[8].newLine == 3));
+    CHECK((numbers[9].oldLine == 3 && numbers[9].newLine == 4));
+    CHECK((numbers[10].oldLine == 0 && numbers[10].newLine == 0));
+    CHECK(numbers[12].file == 1);
+    CHECK(
+        (numbers[17].file == 1 && numbers[17].newLine == 1 && numbers[17].oldLine == 0));
 }

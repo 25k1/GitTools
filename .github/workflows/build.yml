@@ -97,7 +97,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang lld llvm ninja-build pkg-config libgtk-3-dev zlib1g-dev
+            clang lld llvm ninja-build pkg-config libgtk-3-dev zlib1g-dev libcurl4-openssl-dev
 
       - name: Cache build directory
         uses: actions/cache@v6
@@ -140,13 +140,32 @@ jobs:
   sanitizers:
     name: Tests (Linux, ASan + UBSan)
     runs-on: ubuntu-26.04
+    services:
+      gitea:
+        image: gitea/gitea:1.22
+        env:
+          GITEA__security__INSTALL_LOCK: "true"
+        ports:
+          - 3000:3000
     steps:
       - uses: actions/checkout@v7
+
+      - name: Prepare Gitea
+        run: |
+          for i in $(seq 1 60); do curl -sf http://127.0.0.1:3000/api/v1/version && break; sleep 2; done
+          docker exec -u git ${{ job.services.gitea.id }} gitea admin user create \
+            --username gittools --password Test-pass-123 --email ci@example.invalid \
+            --admin --must-change-password=false
+          token=$(docker exec -u git ${{ job.services.gitea.id }} gitea admin user \
+            generate-access-token --username gittools --scopes all --raw | tail -n 1)
+          echo "::add-mask::$token"
+          echo "GITTOOLS_TEST_GITEA_URL=http://127.0.0.1:3000" >> "$GITHUB_ENV"
+          echo "GITTOOLS_TEST_GITEA_TOKEN=$token" >> "$GITHUB_ENV"
 
       - name: Install dependencies
         run: |
           sudo apt-get update
-          sudo apt-get install -y --no-install-recommends clang ninja-build zlib1g-dev
+          sudo apt-get install -y --no-install-recommends clang ninja-build zlib1g-dev libcurl4-openssl-dev
 
       - name: Build and test
         env:
@@ -166,7 +185,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            clang clang-tidy ninja-build zlib1g-dev
+            clang clang-tidy ninja-build zlib1g-dev libcurl4-openssl-dev
 
       - name: Configure
         env:

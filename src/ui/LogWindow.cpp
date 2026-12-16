@@ -15,10 +15,15 @@
 #include "ui/Columns.hpp"
 #include "ui/FilterDialog.hpp"
 #include "ui/FindDialog.hpp"
+#include "ui/ForgeBrowse.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogTopRows.hpp"
 #include "ui/RebaseWindow.hpp"
+#if GITTOOLS_FORGE
+#include "ui/ChecksWindow.hpp"
+#include "ui/PullRequestWindow.hpp"
+#endif
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 #include "ui/WorkTreeActions.hpp"
@@ -105,6 +110,7 @@ LogFrame::LogFrame(LogWindowParams params)
     Track(copier_);
     Track(finder_);
     Track(workTask_);
+    Track(browser_);
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
     find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
 
@@ -114,6 +120,11 @@ LogFrame::LogFrame(LogWindowParams params)
         panel, false, kCommitColumns,
         [this](long row, long column) { return CommitCell(row, column); });
     AddPane(commits_, 36);
+#if GITTOOLS_FORGE
+    checks_ = std::make_unique<CheckCache>(this, params_.repo.root,
+                                           [this] { commits_->Refresh(); });
+    refs_   = std::make_unique<RefOpener>(this, params_.repo);
+#endif
     AddLabel(L"&Message");
     message_ = CreateReadOnlyText(panel);
     AddPane(message_, 18);
@@ -171,17 +182,18 @@ std::vector<MenuSection> LogFrame::Menus() {
     return {
         {L"&File", FileMenu(changes_->FileEntries())},
         {L"&Edit",
-         AppendGroup(AppendGroup(AppendGroup({{L"&Undo last rewrite...\tCtrl+Z",
-                                               [this] { UndoLastRewrite(); },
-                                               !params_.repo.workTree.empty()}},
-         CommitEntries()),
+         AppendGroup(
+             AppendGroup(AppendGroup({{L"&Undo last rewrite...\tCtrl+Z",
+                                       [this] { UndoLastRewrite(); },
+                                       !params_.repo.workTree.empty()}},
+         AppendGroup(CommitEntries(), MessageEntries())),
          changes_->EditEntries()),
          {
-                         {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
-                         {L"Find &next\tF3", [this] { FindAgain(true); }},
-                         {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
-                         {L"&Go to commit...\tCtrl+G", [this] { GoToCommit(); }},
-                     })},
+                 {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
+                 {L"Find &next\tF3", [this] { FindAgain(true); }},
+                 {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
+                 {L"&Go to commit...\tCtrl+G", [this] { GoToCommit(); }},
+             })},
         {L"&Working tree",
          AppendGroup(AppendGroup({{L"&Commit...\tCtrl+K", [this] { CommitChanges(); },
                                    !params_.repo.workTree.empty()}},
@@ -195,6 +207,11 @@ std::vector<MenuSection> LogFrame::Menus() {
              {L"&Filter...\tCtrl+D", [this] { EditFilter(); }},
              {L"&Clear filter\tCtrl+Shift+D", [this] { ApplyFilter({}); },
               !filter_.empty()},
+#if GITTOOLS_FORGE
+             kMenuSeparator,
+             {L"&Pull requests",
+              [this] { ShowPullRequestWindow({params_.repo, false}); }},
+#endif
          }},
     };
 }
@@ -262,6 +279,12 @@ std::wstring LogFrame::CommitCell(long row, long column) const {
             return std::to_wstring(column == kCommitInsertions ? stat->insertions
                                                                : stat->deletions);
         }
+        case kCommitChecks:
+#if GITTOOLS_FORGE
+            return c.loading ? std::wstring() : checks_->Text(c.fullSha);
+#else
+            return {};
+#endif
         case kCommitColumnCount: break;
     }
     return {};
@@ -627,16 +650,19 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
         }
         return ChangesDiff{L"working tree",
                            {},
-                           WorkTreeDiff(entries, top_.HasHead(), params_.repo.workTree)};
+                           WorkTreeDiff(entries, top_.HasHead(), params_.repo.workTree),
+                           {}};
     }
     std::wstring origin;
     std::wstring sha;
+    std::wstring revision;
     if (const StashEntry* s = SelectedStash()) {
         origin = s->name;
         sha    = s->sha;
     } else if (const std::optional<Commit> c = SelectedCommit()) {
-        origin = c->shortSha;
-        sha    = c->fullSha;
+        origin   = c->shortSha;
+        sha      = c->fullSha;
+        revision = sha;
     } else {
         return std::nullopt;
     }
@@ -654,7 +680,8 @@ std::optional<ChangesDiff> LogFrame::DiffOfChanges(
                        [sha, paths = std::move(paths),
                         root = params_.repo.root](ProcessCanceller& cancel) {
         return LoadFilesDiff(sha, paths, root, &cancel);
-    }};
+    },
+                       revision};
 }
 
 std::wstring LogFrame::CommitText(const Commit& c, CommitPart part) const {
@@ -683,6 +710,16 @@ void LogFrame::CopyCommitText(CommitPart part) {
     });
 }
 
+void LogFrame::OpenCommitInBrowser() {
+#if GITTOOLS_FORGE
+    if (SelectedIndex() < 0) return;
+    OpenForgePage(this, browser_, params_.repo.root, {},
+                  [sha = SelectedSha()](const ForgeTarget& target, ProcessCanceller&) {
+        return GitResult<std::wstring>(CommitUrl(target.kind, target.repo, sha));
+    });
+#endif
+}
+
 MenuEntries LogFrame::CommitEntries() {
     const bool selected = SelectedIndex() >= 0;
     const auto copy     = [this](CommitPart part) {
@@ -694,10 +731,30 @@ MenuEntries LogFrame::CommitEntries() {
         {L"Copy &author",         copy(CommitPart::Author),  selected},
         {L"Copy author &email",   copy(CommitPart::Email),   selected},
     };
+#if GITTOOLS_FORGE
+    entries.push_back(kMenuSeparator);
+    entries.push_back({L"Open commit in &browser\tCtrl+Shift+B",
+                       [this] { OpenCommitInBrowser(); }, selected});
+    entries.push_back({L"Show chec&ks\tCtrl+Shift+K", [this] {
+        if (const std::wstring sha = SelectedSha(); !sha.empty() && SelectedIndex() >= 0)
+            ShowChecksWindow({params_.repo, sha, {}});
+    }, selected});
+#endif
     return ScopedTo(commits_, std::move(entries));
 }
 
+MenuEntries LogFrame::MessageEntries() {
+#if GITTOOLS_FORGE
+    return refs_->Entries(message_);
+#else
+    return {};
+#endif
+}
+
 void LogFrame::Reload() {
+#if GITTOOLS_FORGE
+    checks_->Clear();
+#endif
     StartReload(filter_, true);
     ReloadTop();
 }

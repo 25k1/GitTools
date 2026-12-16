@@ -6,6 +6,7 @@
 #include "ui/Widgets.hpp"
 
 #include <functional>
+#include <memory>
 #include <optional>
 #include <string>
 #include <vector>
@@ -13,9 +14,11 @@
 namespace git_tools {
 
 struct ChangesDiff {
-    std::wstring origin;
-    std::wstring text;
-    DiffLoad     load;
+    std::wstring                origin;
+    std::wstring                text;
+    DiffLoad                    load;
+    std::wstring                revision;
+    std::shared_ptr<DiffReview> review{};
 };
 
 class ChangeList : public VirtualList {

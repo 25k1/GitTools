@@ -36,6 +36,11 @@ std::wstring ExecutablePath() {
                : Utf8ToWide(std::string_view(buf, static_cast<size_t>(n)));
 }
 
+std::wstring EnvironmentVariable(const wchar_t* name) {
+    const char* value = std::getenv(WideToUtf8(name).c_str());
+    return value ? Utf8ToWide(value) : std::wstring();
+}
+
 std::wstring CurrentDirectory() {
     std::string buf(256, '\0');
     while (!getcwd(buf.data(), buf.size())) {

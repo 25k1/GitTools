@@ -35,6 +35,9 @@ inline constexpr wchar_t kLogWindowKey[]        = L"logwindow";
 inline constexpr wchar_t kBranchWindowKey[]     = L"branchwindow";
 inline constexpr wchar_t kDiffWindowKey[]       = L"diffwindow";
 inline constexpr wchar_t kDiffListWindowKey[]   = L"difflistwindow";
+inline constexpr wchar_t kPullWindowKey[]       = L"pullwindow";
+inline constexpr wchar_t kChecksWindowKey[]     = L"checkswindow";
+inline constexpr wchar_t kIssueWindowKey[]      = L"issuewindow";
 
 inline constexpr int kDefaultDebounceMs  = 250;
 inline constexpr int kMaxDebounceMs      = 10000;

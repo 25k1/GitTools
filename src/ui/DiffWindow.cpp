@@ -8,10 +8,13 @@
 
 #include "ui/DiffWindow.hpp"
 
+#include "ui/DiffReview.hpp"
+
 #include "ui/Announce.hpp"
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/FindDialog.hpp"
+#include "ui/ForgeBrowse.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/MenuFrame.hpp"
 #include "ui/Widgets.hpp"
@@ -23,6 +26,8 @@
 #include <algorithm>
 #include <chrono>
 #include <iterator>
+#include <limits>
+#include <map>
 #include <vector>
 
 namespace git_tools {
@@ -55,9 +60,12 @@ struct DisplayLine {
     size_t source = 0;
     size_t start  = 0;
     size_t prefix = 0;
+    size_t note   = 0;
 };
 
 constexpr wchar_t kContinuation[] = L"> ";
+constexpr wchar_t kNoteIndent[]   = L"    ";
+constexpr size_t  kNoteStart      = std::numeric_limits<size_t>::max();
 
 struct SourcePos {
     size_t line   = 0;
@@ -96,6 +104,8 @@ private:
     void        OpenFindDialog();
     bool        EditableFileAtCaret(DiffLocation& loc, std::wstring& path) const;
     void        OpenEditor(bool atLine);
+    bool        BrowsableFileAtCaret(DiffLocation& loc) const;
+    void        OpenFileInBrowser();
     void        CopyText(bool withMarkers);
     MenuEntries NavigateEntries();
     void        JumpTo(const std::vector<size_t>& marks, bool forward);
@@ -103,10 +113,21 @@ private:
     void        GoToLine();
     void        ShowContextMenu(wxPoint at);
     void        OnKeyDown(wxKeyEvent& event);
+    void        PlaceNotes();
+    void        OnReviewChanged();
+    std::optional<DiffLineRef> LineAtCaret() const;
+    std::wstring               NoteAtCaret() const;
+    MenuEntries                ReviewEntries();
+    void                       JumpToNote(bool forward);
 
     std::wstring                          diff_;
     std::wstring                          workTree_;
+    std::wstring                          revision_;
     std::vector<FileDiff>                 files_;
+    std::vector<DiffLineNumber>           numbers_;
+    std::shared_ptr<DiffReview>           review_;
+    std::vector<DiffNote>                 notes_;
+    std::map<size_t, std::vector<size_t>> notesAt_;
     wxTextCtrl*                           edit_      = nullptr;
     long                                  lastLine_  = -1;
     bool                                  markers_   = true;
@@ -118,17 +139,20 @@ private:
     std::wstring                          text_;
     FindParams                            find_;
     BackgroundTask                        task_{this};
+    BackgroundTask                        browser_{this};
     std::chrono::steady_clock::time_point keyMenuClosed_;
 };
 
 DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
     : MenuFrame(owner, params.title, wxSize(1030, 780), kDiffWindowKey),
-      workTree_(params.workTree) {
+      workTree_(params.workTree),
+      revision_(params.revision),
+      review_(params.review) {
     find_.wrapAround = ConfigGetBool(kWrapAroundKey, false);
     find_.matchCase  = ConfigGetBool(kMatchCaseKey, false);
     markers_         = ConfigGetBool(kDiffMarkersKey, true);
     wrapWidth_       = static_cast<size_t>(LineWrapWidth());
-    PrepareSounds({Sound::LineInserted, Sound::LineDeleted});
+    PrepareSounds({Sound::LineInserted, Sound::LineDeleted, Sound::ReviewThread});
 
     edit_ = CreateReadOnlyText(this,
                                wxTE_DONTWRAP | wxHSCROLL | wxTE_PROCESS_TAB | wxTE_RICH2);
@@ -153,6 +177,11 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
         SetDiff(params.diffText);
     }
     Track(task_);
+    Track(browser_);
+    if (review_) {
+        review_->Attach(this, [this] { OnReviewChanged(); });
+        OnReviewChanged();
+    }
 
     auto* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(edit_, 1, wxEXPAND);
@@ -177,11 +206,12 @@ DiffFrame::DiffFrame(wxWindow* owner, const DiffWindowParams& params)
 }
 
 DiffFrame::~DiffFrame() {
+    if (review_) review_->Detach();
     CloseAudio();
 }
 
 std::vector<MenuSection> DiffFrame::Menus() {
-    return {
+    std::vector<MenuSection> menus = {
         {L"&File", FileMenu(EditorEntries())},
         {L"&Edit",
          AppendGroup(CopyEntries(),
@@ -197,6 +227,8 @@ std::vector<MenuSection> DiffFrame::Menus() {
          }},
         {L"&Navigate", NavigateEntries()},
     };
+    if (review_) menus.push_back({L"&Review", ReviewEntries()});
+    return menus;
 }
 
 MenuEntries DiffFrame::NavigateEntries() {
@@ -204,16 +236,23 @@ MenuEntries DiffFrame::NavigateEntries() {
                              bool                                      forward) {
         return [this, marks, forward] { JumpTo(landmarks_.*marks, forward); };
     };
-    return {
-        {L"Next &hunk\tH", jump(&DiffLandmarks::hunks, true)},
-        {L"Previous h&unk\tShift+H", jump(&DiffLandmarks::hunks, false)},
-        {L"Next &file\tF", jump(&DiffLandmarks::files, true)},
-        {L"Previous f&ile\tShift+F", jump(&DiffLandmarks::files, false)},
-        {L"Next &change\tC", jump(&DiffLandmarks::changes, true)},
+    MenuEntries entries = {
+        {L"Next &hunk\tH",             jump(&DiffLandmarks::hunks,   true) },
+        {L"Previous h&unk\tShift+H",   jump(&DiffLandmarks::hunks,   false)},
+        {L"Next &file\tF",             jump(&DiffLandmarks::files,   true) },
+        {L"Previous f&ile\tShift+F",   jump(&DiffLandmarks::files,   false)},
+        {L"Next &change\tC",           jump(&DiffLandmarks::changes, true) },
         {L"Previous ch&ange\tShift+C", jump(&DiffLandmarks::changes, false)},
-        kMenuSeparator,
-        {L"&Go to line...\tCtrl+G", [this] { GoToLine(); }},
     };
+    if (review_) {
+        entries.push_back({L"Next &thread\tT", [this] { JumpToNote(true); }});
+        entries.push_back({L"Previous thr&ead\tShift+T", [this] { JumpToNote(false); }});
+    }
+    entries.insert(entries.end(), {
+                                      kMenuSeparator,
+                                      {L"&Go to line...\tCtrl+G", [this] { GoToLine(); }},
+    });
+    return entries;
 }
 
 void DiffFrame::JumpTo(const std::vector<size_t>& marks, bool forward) {
@@ -280,11 +319,17 @@ MenuEntries DiffFrame::EditorEntries() {
     DiffLocation loc;
     std::wstring path;
     const bool   canEdit = EditableFileAtCaret(loc, path);
-    return {
+    MenuEntries  entries = {
         {L"Open &file in editor\tCtrl+E",               [this] { OpenEditor(false); }, canEdit},
         {L"Open editor on current &line\tCtrl+Shift+E", [this] { OpenEditor(true); },
          canEdit                                                                              },
     };
+#if GITTOOLS_FORGE
+    entries.push_back({L"Open file in &browser\tCtrl+Shift+B", [this] {
+        OpenFileInBrowser();
+    }, !revision_.empty() && !workTree_.empty()});
+#endif
+    return entries;
 }
 
 bool DiffFrame::CaretXY(long& column, long& line) const {
@@ -313,8 +358,12 @@ bool DiffFrame::ToSource(long position, SourcePos& pos) const {
         return false;
     }
     const DisplayLine& shown = layout_[static_cast<size_t>(line)];
-    const long         text  = std::max(column - static_cast<long>(shown.prefix), 0L);
-    pos                      = {shown.source, shown.start + static_cast<size_t>(text)};
+    if (shown.note > 0) {
+        pos = {shown.source, source_[shown.source].size()};
+        return true;
+    }
+    const long text = std::max(column - static_cast<long>(shown.prefix), 0L);
+    pos             = {shown.source, shown.start + static_cast<size_t>(text)};
     return true;
 }
 
@@ -344,7 +393,9 @@ void DiffFrame::SetDiff(std::wstring_view text) {
     source_       = SourceLines(diff_);
     markerWidths_ = MarkerWidths(source_);
     landmarks_    = FindLandmarks(source_);
+    numbers_      = NumberDiffLines(source_);
     lastLine_     = -1;
+    PlaceNotes();
     ShowDiffText();
     UpdateLineStatus(CaretLine());
 }
@@ -370,7 +421,17 @@ void DiffFrame::ShowDiffText() {
             if (!layout_.empty()) text_ += L'\n';
             if (s > 0) text_ += prefix;
             text_ += line.substr(starts[s], end - starts[s]);
-            layout_.push_back({i, starts[s], s > 0 ? prefix.size() : 0});
+            layout_.push_back({i, starts[s], s > 0 ? prefix.size() : 0, 0});
+        }
+        const auto at = notesAt_.find(i);
+        if (at == notesAt_.end()) continue;
+        for (size_t note : at->second) {
+            for (const std::wstring& text : notes_[note].lines) {
+                text_ += L'\n';
+                text_ += kNoteIndent;
+                text_ += text;
+                layout_.push_back({i, kNoteStart, 0, note + 1});
+            }
         }
     }
     SetReadOnlyText(edit_, text_);
@@ -419,17 +480,31 @@ void DiffFrame::UpdateLineStatus(long line) {
     const size_t current = line >= 0 && static_cast<size_t>(line) < layout_.size()
                                ? layout_[static_cast<size_t>(line)].source + 1
                                : 0;
-    SetStatusText(L"ln " + std::to_wstring(current) + L" of " +
-                  std::to_wstring(source_.size()));
+    std::wstring status  = L"ln " + std::to_wstring(current) + L" of " +
+                          std::to_wstring(source_.size());
+    if (review_) {
+        if (const std::wstring extra = review_->Status(); !extra.empty()) {
+            status += L", " + extra;
+        }
+    }
+    SetStatusText(status);
 }
 
 void DiffFrame::CheckCaretLineAndPlay() {
     const long line = CaretLine();
     if (line < 0 || line == lastLine_) return;
-    lastLine_ = line;
+    const long previous = lastLine_;
+    lastLine_           = line;
     UpdateLineStatus(line);
 
     if (static_cast<size_t>(line) >= layout_.size()) return;
+    if (const size_t note = layout_[static_cast<size_t>(line)].note; note > 0) {
+        if (previous < 0 || static_cast<size_t>(previous) >= layout_.size() ||
+            layout_[static_cast<size_t>(previous)].note != note) {
+            PlaySoundEffect(Sound::ReviewThread);
+        }
+        return;
+    }
     const std::wstring& source = source_[layout_[static_cast<size_t>(line)].source];
     const wchar_t       marker = source.empty() ? L' ' : source.front();
     if (marker == L'+') {
@@ -492,6 +567,30 @@ void DiffFrame::OpenEditor(bool atLine) {
     EditFile(this, full, atLine ? LineInFile(loc, full) : 0);
 }
 
+bool DiffFrame::BrowsableFileAtCaret(DiffLocation& loc) const {
+    SourcePos pos;
+    if (revision_.empty() || workTree_.empty() || !CaretSource(pos)) return false;
+    loc = LocateInDiff(diff_, files_, pos.line);
+    return !loc.path.empty();
+}
+
+void DiffFrame::OpenFileInBrowser() {
+#if GITTOOLS_FORGE
+    DiffLocation loc;
+    if (!BrowsableFileAtCaret(loc)) {
+        wxBell();
+        return;
+    }
+    OpenForgePage(this, browser_, workTree_, {},
+                  [revision = revision_, path = loc.path,
+                   line = static_cast<size_t>(std::max(loc.line, 0))](
+                      const ForgeTarget& target, ProcessCanceller&) {
+        return GitResult<std::wstring>(
+            FileUrl(target.kind, target.repo, revision, path, line));
+    });
+#endif
+}
+
 void DiffFrame::CopyText(bool withMarkers) {
     const auto [from, to] = TextSelection(edit_);
     if (from == to) {
@@ -527,7 +626,103 @@ void DiffFrame::ShowContextMenu(wxPoint at) {
         at = edit_->ScreenToClient(at);
     }
 
-    ShowPopupMenu(edit_, at, AppendGroup(CopyEntries(), EditorEntries()));
+    MenuEntries entries = AppendGroup(CopyEntries(), EditorEntries());
+    if (review_) entries = AppendGroup(entries, ReviewEntries());
+    ShowPopupMenu(edit_, at, entries);
+}
+
+void DiffFrame::PlaceNotes() {
+    notesAt_.clear();
+    for (size_t n = 0; n < notes_.size(); ++n) {
+        const DiffNote& note = notes_[n];
+        size_t          file = files_.size();
+        for (size_t f = 0; f < files_.size() && file == files_.size(); ++f) {
+            const FileChange& change = files_[f].change;
+            if (change.path == note.path ||
+                (note.oldSide && change.oldPath == note.path)) {
+                file = f;
+            }
+        }
+        if (file == files_.size()) continue;
+        size_t at = files_[file].line;
+        for (size_t i = at; note.line > 0 && i < numbers_.size() &&
+                            numbers_[i].file == static_cast<int>(file);
+             ++i) {
+            if ((note.oldSide ? numbers_[i].oldLine : numbers_[i].newLine) == note.line) {
+                at = i;
+                break;
+            }
+        }
+        notesAt_[at].push_back(n);
+    }
+}
+
+void DiffFrame::OnReviewChanged() {
+    notes_ = review_->Notes();
+    PlaceNotes();
+    const long line   = CaretLine();
+    const bool onNote = line >= 0 && static_cast<size_t>(line) < layout_.size() &&
+                        layout_[static_cast<size_t>(line)].note > 0;
+    Rerender(markers_, wrapWidth_);
+    if (onNote && static_cast<size_t>(line) < layout_.size()) {
+        const long at = edit_->XYToPosition(0, line);
+        if (at >= 0) MoveCaret(edit_, at);
+    }
+    lastLine_ = CaretLine();
+    UpdateLineStatus(lastLine_);
+}
+
+std::optional<DiffLineRef> DiffFrame::LineAtCaret() const {
+    SourcePos pos;
+    if (!CaretSource(pos) || pos.line >= numbers_.size()) return std::nullopt;
+    const DiffLineNumber& number = numbers_[pos.line];
+    if (number.file < 0 || static_cast<size_t>(number.file) >= files_.size() ||
+        (number.oldLine == 0 && number.newLine == 0)) {
+        return std::nullopt;
+    }
+    DiffLineRef ref;
+    ref.path    = files_[static_cast<size_t>(number.file)].change.path;
+    ref.oldSide = number.newLine == 0;
+    ref.line    = ref.oldSide ? number.oldLine : number.newLine;
+    ref.text    = source_[pos.line].substr(std::min<size_t>(1, source_[pos.line].size()));
+    return ref;
+}
+
+std::wstring DiffFrame::NoteAtCaret() const {
+    const long line = CaretLine();
+    if (line < 0 || static_cast<size_t>(line) >= layout_.size()) return {};
+    const DisplayLine& shown = layout_[static_cast<size_t>(line)];
+    if (shown.note > 0) return notes_[shown.note - 1].key;
+    const auto at = notesAt_.find(shown.source);
+    return at == notesAt_.end() || at->second.empty() ? std::wstring()
+                                                      : notes_[at->second.front()].key;
+}
+
+MenuEntries DiffFrame::ReviewEntries() {
+    return review_ ? review_->Entries(LineAtCaret(), NoteAtCaret()) : MenuEntries();
+}
+
+void DiffFrame::JumpToNote(bool forward) {
+    std::vector<size_t> starts;
+    for (size_t i = 0; i < layout_.size(); ++i) {
+        if (layout_[i].note > 0 && (i == 0 || layout_[i - 1].note != layout_[i].note)) {
+            starts.push_back(i);
+        }
+    }
+    const long                  line   = CaretLine();
+    const std::optional<size_t> target = NextLandmark(
+        starts, static_cast<size_t>(std::max(line, 0L)), forward,
+        ConfigGetBool(kWrapAroundKey, false));
+    if (!target) {
+        wxBell();
+        Announce(edit_, starts.empty() ? L"No review threads." : L"No more threads.");
+        return;
+    }
+    const long at = edit_->XYToPosition(0, static_cast<long>(*target));
+    if (at < 0) return;
+    MoveCaret(edit_, at);
+    CheckCaretLineAndPlay();
+    Announce(edit_, Trim(edit_->GetLineText(static_cast<long>(*target)).ToStdWstring()));
 }
 
 void DiffFrame::OnKeyDown(wxKeyEvent& event) {

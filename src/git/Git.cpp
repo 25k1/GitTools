@@ -42,6 +42,17 @@ ProcessResult RunGit(const std::vector<std::wstring>& args, const std::wstring& 
     return r;
 }
 
+ProcessResult RunGitUnlogged(const std::vector<std::wstring>& args,
+                             const std::wstring& cwd, const std::string* input,
+                             const ProcessEnv* env) {
+    ProcessResult r;
+    if (const std::wstring& git = GitExecutable(); !git.empty()) {
+        return RunProcess(git, args, cwd, StdioMode::Capture, nullptr, {}, input, env);
+    }
+    r.errorMessage = std::wstring(kGitExecutable) + L" was not found on PATH";
+    return r;
+}
+
 std::wstring GitFailure(const std::wstring& what, const ProcessResult& r) {
     if (!r.started) return L"Failed to launch git:\n\n" + r.errorMessage;
     if (r.exitCode == 0) return {};
@@ -130,10 +141,10 @@ constexpr std::wstring_view kDisplayFlags[] = {
 };
 constexpr std::wstring_view kDisplayPrefix[] = {L"--date=", L"--encoding="};
 
-constexpr std::array<std::wstring_view, 8> kRefFields = {
+constexpr std::array<std::wstring_view, 9> kRefFields = {
     L"%(HEAD)",           L"%(refname)",          L"%(refname:short)",
     L"%(upstream:short)", L"%(upstream:track)",   L"%(upstream:trackshort)",
-    L"%(subject)",        L"%(creatordate:unix)",
+    L"%(subject)",        L"%(creatordate:unix)", L"%(objectname)",
 };
 
 std::vector<std::wstring> Numbers(std::wstring_view text) {
@@ -645,7 +656,8 @@ GitResult<RefList> LoadRefList(const std::wstring& cwd) {
         const auto fields = SplitFields<kRefFields.size()>(
             line, static_cast<wchar_t>(kFieldSeparator));
         if (!fields) return;
-        const auto& [head, ref, name, upstream, track, state, subject, date] = *fields;
+        const auto& [head, ref, name, upstream, track, state, subject, date,
+                     sha] = *fields;
         RefInfo item;
         item.kind      = KindOf(ref);
         item.isCurrent = head.starts_with(L'*');
@@ -655,6 +667,7 @@ GitResult<RefList> LoadRefList(const std::wstring& cwd) {
         item.tracking  = DescribeTracking(upstream, track, state);
         item.subject   = subject;
         item.date      = static_cast<long long>(ParseUnsigned(date).value_or(0));
+        item.sha       = sha;
         if (item.kind == RefKind::Remote && ref.ends_with(L"/HEAD")) return;
         list.refs.push_back(std::move(item));
     });

@@ -4,6 +4,10 @@
 #include "platform/win/CommandLine.hpp"
 #include "platform/win/Handles.hpp"
 
+#include <algorithm>
+#include <cwchar>
+#include <string>
+#include <string_view>
 #include <vector>
 
 namespace git_tools {
@@ -53,6 +57,37 @@ struct InheritList {
     }
 };
 
+std::wstring EnvironmentBlock(const ProcessEnv& overrides) {
+    const auto same = [](std::wstring_view a, std::wstring_view b) {
+        return CompareStringOrdinal(a.data(), static_cast<int>(a.size()), b.data(),
+                                    static_cast<int>(b.size()), TRUE) == CSTR_EQUAL;
+    };
+    std::vector<std::wstring> entries;
+    if (LPWCH strings = GetEnvironmentStringsW()) {
+        for (const wchar_t* p = strings; *p; p += wcslen(p) + 1) {
+            const std::wstring_view entry(p);
+            const size_t            eq   = entry.find(L'=', 1);
+            const std::wstring_view name = entry.substr(0, eq);
+            if (std::ranges::none_of(
+                    overrides, [&](const auto& o) { return same(name, o.first); })) {
+                entries.emplace_back(entry);
+            }
+        }
+        FreeEnvironmentStringsW(strings);
+    }
+    for (const auto& [name, value] : overrides) entries.push_back(name + L"=" + value);
+    std::ranges::sort(entries, [](const std::wstring& a, const std::wstring& b) {
+        return CompareStringOrdinal(a.c_str(), -1, b.c_str(), -1, TRUE) == CSTR_LESS_THAN;
+    });
+    std::wstring block;
+    for (const std::wstring& entry : entries) {
+        block += entry;
+        block += L'\0';
+    }
+    block += L'\0';
+    return block;
+}
+
 }
 
 void KillProcess(ProcessId process) {
@@ -63,7 +98,8 @@ void KillProcess(ProcessId process) {
 ProcessResult RunProcess(const std::wstring&              executable,
                          const std::vector<std::wstring>& args, const std::wstring& cwd,
                          StdioMode stdio, ProcessCanceller* cancel,
-                         const OutputSink& onStdout, const std::string* input) {
+                         const OutputSink& onStdout, const std::string* input,
+                         const ProcessEnv* env) {
     ProcessResult result;
 
     const bool         capture = stdio == StdioMode::Capture;
@@ -114,8 +150,9 @@ ProcessResult RunProcess(const std::wstring&              executable,
         }
     }
 
+    std::wstring block = env ? EnvironmentBlock(*env) : std::wstring();
     BOOL ok = CreateProcessW(nullptr, cmdLine.data(), nullptr, nullptr, TRUE, flags,
-                             nullptr, cwdPtr, &si, &pi);
+                             env ? block.data() : nullptr, cwdPtr, &si, &pi);
 
     if (!ok) {
         result.errorMessage = L"CreateProcess failed: " + FormatLastError(GetLastError());

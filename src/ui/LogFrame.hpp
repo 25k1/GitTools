@@ -8,6 +8,10 @@
 
 #include "ui/BackgroundTask.hpp"
 #include "ui/ChangeList.hpp"
+#if GITTOOLS_FORGE
+#include "ui/CheckCache.hpp"
+#include "ui/ForgeRefs.hpp"
+#endif
 #include "ui/FindDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogTopRows.hpp"
@@ -146,7 +150,9 @@ private:
     std::optional<ChangesDiff> DiffOfChanges(const std::vector<size_t>& rows) const;
     std::wstring               CommitText(const Commit& c, CommitPart part) const;
     void                       CopyCommitText(CommitPart part);
+    void                       OpenCommitInBrowser();
     MenuEntries                CommitEntries();
+    MenuEntries                MessageEntries();
     void                       Reload();
 
     LogWindowParams                       params_;
@@ -178,6 +184,11 @@ private:
     std::chrono::steady_clock::time_point topRequested_;
     BackgroundTask                        topLoader_{this};
     BackgroundTask                        workTask_{this};
+    BackgroundTask                        browser_{this};
+#if GITTOOLS_FORGE
+    std::unique_ptr<CheckCache> checks_;
+    std::unique_ptr<RefOpener>  refs_;
+#endif
 };
 
 }

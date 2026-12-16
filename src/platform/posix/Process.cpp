@@ -6,7 +6,9 @@
 #include <csignal>
 #include <spawn.h>
 
+#include <algorithm>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace git_tools {
@@ -48,6 +50,21 @@ int ExitCodeOf(int status) {
     return -1;
 }
 
+std::vector<std::string> Environment(const ProcessEnv& overrides) {
+    std::vector<std::string> names;
+    std::vector<std::string> entries;
+    for (const auto& [name, value] : overrides) {
+        names.push_back(WideToUtf8(name));
+        entries.push_back(names.back() + "=" + WideToUtf8(value));
+    }
+    for (char** p = environ; *p; ++p) {
+        const std::string_view entry(*p);
+        const std::string_view name = entry.substr(0, entry.find('='));
+        if (std::ranges::find(names, name) == names.end()) entries.emplace_back(entry);
+    }
+    return entries;
+}
+
 }
 
 void KillProcess(ProcessId process) {
@@ -58,7 +75,8 @@ void KillProcess(ProcessId process) {
 ProcessResult RunProcess(const std::wstring&              executable,
                          const std::vector<std::wstring>& args, const std::wstring& cwd,
                          StdioMode stdio, ProcessCanceller* cancel,
-                         const OutputSink& onStdout, const std::string* input) {
+                         const OutputSink& onStdout, const std::string* input,
+                         const ProcessEnv* env) {
     ProcessResult result;
     IgnoreBrokenPipes();
 
@@ -93,9 +111,17 @@ ProcessResult RunProcess(const std::wstring&              executable,
     }
     posix_spawnattr_setflags(spawn.attributes(), flags);
 
+    std::vector<std::string> envStrings;
+    std::vector<char*>       envp;
+    if (env) {
+        envStrings = Environment(*env);
+        for (std::string& entry : envStrings) envp.push_back(entry.data());
+        envp.push_back(nullptr);
+    }
+
     pid_t     pid   = 0;
     const int error = posix_spawnp(&pid, argv.file(), spawn.actions(), spawn.attributes(),
-                                   argv.get(), environ);
+                                   argv.get(), env ? envp.data() : environ);
     if (error != 0) {
         result.errorMessage = L"failed to start " + executable + L": " + ErrorText(error);
         return result;

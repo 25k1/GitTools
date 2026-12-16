@@ -11,11 +11,19 @@ namespace git_tools {
 enum class Sound {
     LineInserted,
     LineDeleted,
+    CheckPassed,
+    CheckRunning,
+    CheckFailed,
+    ChecksPassed,
+    ChecksFailed,
+    ReviewThread,
 };
 
-inline constexpr size_t kSoundCount = 2;
+inline constexpr size_t kSoundCount = 8;
 
 std::string_view SoundBytes(Sound sound);
+
+std::vector<float> SynthesizedSound(Sound sound, unsigned channels, unsigned sampleRate);
 
 struct AudioDevice {
     std::wstring id;

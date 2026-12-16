@@ -9,6 +9,11 @@
 #include "cli/Editor.hpp"
 #include "cli/Log.hpp"
 #include "cli/PullLog.hpp"
+#if GITTOOLS_FORGE
+#include "cli/Checks.hpp"
+#include "cli/Issues.hpp"
+#include "cli/PullRequests.hpp"
+#endif
 #include "cli/Rebase.hpp"
 #include "git/Config.hpp"
 #include "git/Git.hpp"
@@ -56,8 +61,14 @@ int RunUsage() {
         L"  gittools commit                open the commit window\n"
         L"  gittools rebase [UPSTREAM]     rebase interactively, or resolve a rebase or "
         L"merge in progress\n"
+#if GITTOOLS_FORGE
+        L"  gittools pr                    open the pull request window\n"
+        L"  gittools checks [REVISION]     show the ci checks of a commit\n"
+        L"  gittools issues [NUMBER | new] open the issue window\n"
+#endif
         L"  gittools diff-view             show a diff read from standard input\n"
-        L"  gittools install-alias         add `git pl` / `lg` / `br` / `ci` / `rb` to "
+        L"  gittools install-alias         add `git pl` / `lg` / `br` / `ci` / `rb` / "
+        L"`pr` / `is` / `ck` to "
         L"~/.gitconfig\n"
         L"  gittools uninstall-alias       remove those aliases\n"
         L"  gittools install-diff          open `git diff` in gittools (pager.diff)\n"
@@ -97,6 +108,11 @@ constexpr Command kCommands[] = {
     {L"branch",           RunBranch,                           Console::KeepUntilDetached},
     {L"commit",           RunCommit,                           Console::KeepUntilDetached},
     {L"rebase",           RunRebase,                           Console::KeepUntilDetached},
+#if GITTOOLS_FORGE
+    {L"pr",               RunPullRequests,                     Console::KeepUntilDetached},
+    {L"checks",           RunChecks,                           Console::KeepUntilDetached},
+    {L"issues",           RunIssues,                           Console::KeepUntilDetached},
+#endif
     {kDiffViewCommand,    RunDiffView,                         Console::KeepUntilDetached},
     {L"install-alias",    WithoutArgs<RunInstallAlias>,        Console::Keep             },
     {L"uninstall-alias",  WithoutArgs<RunUninstallAlias>,      Console::Keep             },

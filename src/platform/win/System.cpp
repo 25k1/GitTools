@@ -23,6 +23,14 @@ void WriteConsoleLine(DWORD stdHandle, const std::wstring& s) {
     }
 }
 
+}
+
+std::wstring ExecutablePath() {
+    wchar_t     buf[MAX_PATH * 4];
+    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
+    return (n == 0 || n >= std::size(buf)) ? std::wstring() : std::wstring(buf, n);
+}
+
 std::wstring EnvironmentVariable(const wchar_t* name) {
     std::wstring value;
     for (DWORD size = 0;;) {
@@ -35,14 +43,6 @@ std::wstring EnvironmentVariable(const wchar_t* name) {
         size = needed;
         value.resize(size);
     }
-}
-
-}
-
-std::wstring ExecutablePath() {
-    wchar_t     buf[MAX_PATH * 4];
-    const DWORD n = GetModuleFileNameW(nullptr, buf, static_cast<DWORD>(std::size(buf)));
-    return (n == 0 || n >= std::size(buf)) ? std::wstring() : std::wstring(buf, n);
 }
 
 std::wstring CurrentDirectory() {

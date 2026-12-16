@@ -80,6 +80,7 @@ option(GITTOOLS_VFE "Drop unused virtual functions with clang LTO" ON)
 option(GITTOOLS_LINK_MAP "Write gittools.map next to the executable" OFF)
 option(GITTOOLS_APP "Build the gittools application (needs wxWidgets)" ON)
 option(GITTOOLS_TESTS "Build the unit tests" OFF)
+option(GITTOOLS_FORGE "GitHub, Gitea and Redmine integration (needs libcurl on Linux)" ON)
 option(GITTOOLS_WERROR "Treat compiler warnings in gittools code as errors" OFF)
 set(GITTOOLS_SANITIZE "" CACHE STRING "Sanitizers for GCC/Clang builds, e.g. address,undefined")
 if(GITTOOLS_STATIC_CRT)
@@ -311,6 +312,7 @@ add_library(gittools_core OBJECT
     src/git/Rebase.cpp
     src/git/Transcript.cpp
     src/git/WorkTree.cpp
+    src/forge/Remote.cpp
     ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
     ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
     ${GITTOOLS_PLATFORM_DIR}/Process.cpp
@@ -326,6 +328,46 @@ else()
 endif()
 
 include(FetchContent)
+
+if(GITTOOLS_FORGE)
+    FetchContent_Declare(
+        nlohmann_json
+        URL https://github.com/nlohmann/json/releases/download/v3.12.0/json.tar.xz
+        URL_HASH SHA256=42f6e95cad6ec532fd372391373363b62a14af6d771056dbfc86160e6dfff7aa
+        DOWNLOAD_EXTRACT_TIMESTAMP TRUE
+        SOURCE_SUBDIR do-not-add-subdirectory
+    )
+    FetchContent_MakeAvailable(nlohmann_json)
+    target_sources(gittools_core PRIVATE
+        src/forge/Auth.cpp
+        src/forge/Checks.cpp
+        src/forge/Dates.cpp
+        src/forge/Forge.cpp
+        src/forge/ForgeTracker.cpp
+        src/forge/Http.cpp
+        src/forge/Issues.cpp
+        src/forge/Json.cpp
+        src/forge/Markdown.cpp
+        src/forge/PullRequests.cpp
+        src/forge/PushNotes.cpp
+        src/forge/Redmine.cpp
+        src/forge/Reviews.cpp
+        src/forge/Tracker.cpp
+        ${GITTOOLS_PLATFORM_DIR}/Http.cpp
+    )
+    target_include_directories(gittools_core SYSTEM PUBLIC
+        "${nlohmann_json_SOURCE_DIR}/include")
+    target_compile_definitions(gittools_core PUBLIC
+        GITTOOLS_FORGE=1
+        JSON_USE_IMPLICIT_CONVERSIONS=0
+    )
+    if(WIN32)
+        target_link_libraries(gittools_core PUBLIC winhttp)
+    else()
+        find_package(CURL REQUIRED)
+        target_link_libraries(gittools_core PUBLIC CURL::libcurl)
+    endif()
+endif()
 
 if(GITTOOLS_TESTS)
     enable_testing()
@@ -593,6 +635,7 @@ FetchContent_MakeAvailable(wxWidgets)
 add_executable(gittools
     src/main.cpp
     src/audio/Audio.cpp
+    src/audio/Tones.cpp
     src/cli/Alias.cpp
     src/cli/Branches.cpp
     src/cli/Commit.cpp
@@ -640,6 +683,25 @@ if(WIN32)
 endif()
 if(MSVC AND GITTOOLS_STATIC_CRT AND NOT GITTOOLS_EXCEPTIONS)
     target_sources(gittools PRIVATE src/platform/win/StdHooks.cpp)
+endif()
+if(GITTOOLS_FORGE)
+    target_sources(gittools PRIVATE
+        src/cli/PullRequests.cpp
+        src/cli/Checks.cpp
+        src/cli/Issues.cpp
+        src/ui/CheckCache.cpp
+        src/ui/ChecksWindow.cpp
+        src/ui/ForgeBrowse.cpp
+        src/ui/ForgeForms.cpp
+        src/ui/ForgeRefs.cpp
+        src/ui/IssuePicker.cpp
+        src/ui/IssueWindow.cpp
+        src/ui/ForgeLogin.cpp
+        src/ui/RedmineLogin.cpp
+        src/ui/PullRequestWindow.cpp
+        src/ui/PushNotesDialog.cpp
+        src/ui/PullReview.cpp
+    )
 endif()
 
 gittools_configure_target(gittools)
