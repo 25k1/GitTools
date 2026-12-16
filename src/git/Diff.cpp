@@ -327,6 +327,57 @@ DiffLocation LocateInDiff(std::wstring_view text, const std::vector<FileDiff>& f
     return loc;
 }
 
+std::vector<DiffLineNumber> NumberDiffLines(const std::vector<std::wstring>& lines) {
+    std::vector<DiffLineNumber> numbers(lines.size());
+    int                         file     = -1;
+    int                         oldLine  = 0;
+    int                         newLine  = 0;
+    int                         oldLeft  = 0;
+    int                         newLeft  = 0;
+    bool                        combined = false;
+    const auto                  count    = [](std::wstring_view range, int& start) {
+        start             = LeadingNumber(range);
+        const size_t from = range.find_first_not_of(L"0123456789");
+        if (from == range.npos || range[from] != L',') return 1;
+        return LeadingNumber(range.substr(from + 1));
+    };
+    for (size_t i = 0; i < lines.size(); ++i) {
+        const std::wstring_view line = lines[i];
+        if (IsFileDiffHeader(line)) {
+            ++file;
+            combined = !line.starts_with(kGitHeader);
+            oldLeft = newLeft = 0;
+            numbers[i].file   = file;
+            continue;
+        }
+        numbers[i].file = file;
+        if (file < 0 || combined) continue;
+        if (HunkMarkerWidth(line) == 1) {
+            const size_t minus = line.find(L" -");
+            const size_t plus  = line.find(L" +");
+            if (minus == line.npos || plus == line.npos) continue;
+            oldLeft = count(line.substr(minus + 2), oldLine);
+            newLeft = count(line.substr(plus + 2), newLine);
+            continue;
+        }
+        if (oldLeft <= 0 && newLeft <= 0) continue;
+        const wchar_t marker = line.empty() ? L' ' : line.front();
+        if (marker == L'-' && oldLeft > 0) {
+            numbers[i].oldLine = oldLine++;
+            --oldLeft;
+        } else if (marker == L'+' && newLeft > 0) {
+            numbers[i].newLine = newLine++;
+            --newLeft;
+        } else if (marker == L' ' && oldLeft > 0 && newLeft > 0) {
+            numbers[i].oldLine = oldLine++;
+            numbers[i].newLine = newLine++;
+            --oldLeft;
+            --newLeft;
+        }
+    }
+    return numbers;
+}
+
 std::vector<size_t> MarkerWidths(const std::vector<std::wstring>& lines) {
     std::vector<size_t> widths(lines.size(), 0);
     size_t              width = 0;

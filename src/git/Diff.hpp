@@ -34,6 +34,15 @@ std::vector<size_t> MarkerWidths(const std::vector<std::wstring>& lines);
 
 int LineInFile(const DiffLocation& loc, const std::wstring& path);
 
+struct DiffLineNumber {
+    int file    = -1;
+    int oldLine = 0;
+    int newLine = 0;
+};
+
+[[nodiscard]] std::vector<DiffLineNumber> NumberDiffLines(
+    const std::vector<std::wstring>& lines);
+
 struct DiffLandmarks {
     std::vector<size_t> files;
     std::vector<size_t> hunks;
