@@ -76,6 +76,8 @@ TEST_CASE("the ref list orders the current branch, branches, remotes and tags") 
     CHECK(refs[0].upstream == L"main");
     CHECK(refs[0].tracking == L"1 ahead");
     CHECK(refs[0].subject == L"ahead");
+    CHECK(refs[0].sha == repo.Output({L"rev-parse", L"HEAD"}));
+    CHECK(refs[3].sha == repo.Output({L"rev-parse", L"main"}));
     CHECK(refs[1].name == L"feature");
     CHECK(refs[1].tracking.empty());
     CHECK(refs[2].name == L"main");

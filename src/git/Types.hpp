@@ -83,6 +83,7 @@ struct RefInfo {
     std::wstring tracking;
     std::wstring subject;
     long long    date = 0;
+    std::wstring sha;
 };
 
 struct RefList {
