@@ -16,6 +16,7 @@
 #include "ui/DiffWindow.hpp"
 #include "ui/ForgeForms.hpp"
 #include "ui/ForgeLogin.hpp"
+#include "ui/ForgeRefs.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/ToolFrame.hpp"
@@ -104,6 +105,7 @@ struct Loaded {
     bool                       needsSignIn = false;
     std::vector<PullRequest>   pulls;
     std::vector<MergeMethod>   methods;
+    std::optional<PullRequest> focused;
 };
 
 struct PullDraft {
@@ -377,13 +379,17 @@ private:
     BackgroundTask                     detailTask_{this};
     BackgroundTask                     action_{this};
     std::unique_ptr<CheckCache>        checks_;
+    std::int64_t                       focus_;
+    RefOpener                          refs_;
 };
 
 PullFrame::PullFrame(PullWindowParams params)
     : ToolFrame(L"gittools - pull requests - " + params.repo.root, wxSize(1060, 760),
                 kPullWindowKey),
       params_(std::move(params)),
-      createAfterLoad_(params_.create) {
+      createAfterLoad_(params_.create),
+      focus_(params_.focus),
+      refs_(this, params_.repo) {
     AddLabel(L"&Show");
     show_ = new wxChoice(Panel(), wxID_ANY);
     for (const FilterInfo& info : kFilters) show_->Append(info.label);
@@ -422,7 +428,7 @@ PullFrame::PullFrame(PullWindowParams params)
     Track(detailTask_);
     Track(action_);
     Finish(list_);
-    Reload(0);
+    Reload(focus_);
 }
 
 std::vector<MenuSection> PullFrame::Menus() {
@@ -516,12 +522,14 @@ MenuEntries PullFrame::FilterEntries() {
 }
 
 MenuEntries PullFrame::ConversationEntries() {
-    const bool any = !starts_.empty();
-    return ScopedTo(conversation_,
-                    {
-                        {L"Next &entry\tH",           [this] { JumpEntry(true); },  any},
-                        {L"Previous en&try\tShift+H", [this] { JumpEntry(false); }, any},
+    const bool        any     = !starts_.empty();
+    const MenuEntries entries = ScopedTo(
+        conversation_,
+        {
+            {L"Next &entry\tH",           [this] { JumpEntry(true); },  any},
+            {L"Previous en&try\tShift+H", [this] { JumpEntry(false); }, any},
     });
+    return AppendGroup(entries, refs_.Entries(conversation_));
 }
 
 void PullFrame::Report(const std::wstring& text) {
@@ -532,7 +540,7 @@ void PullFrame::Report(const std::wstring& text) {
 void PullFrame::Reload(std::int64_t keep) {
     SetStatusText(L"Loading pull requests...");
     loader_.Run(
-        [client = client_, cwd = params_.repo.cwd, filter = filter_,
+        [client = client_, cwd = params_.repo.cwd, filter = filter_, focus = focus_,
          askSignIn = !askedSignIn_](ProcessCanceller& cancel) {
         Loaded out;
         if (client) {
@@ -555,6 +563,13 @@ void PullFrame::Reload(std::int64_t keep) {
             return out;
         }
         out.pulls = std::move(*pulls);
+        if (focus > 0 && std::ranges::find(out.pulls, focus, &PullRequest::number) ==
+                             out.pulls.end()) {
+            if (GitResult<PullRequest> one = LoadPullRequest(*out.client, focus,
+                                                             &cancel)) {
+                out.focused = std::move(*one);
+            }
+        }
         if (GitResult<std::vector<MergeMethod>> methods = LoadMergeMethods(*out.client,
                                                                            &cancel)) {
             out.methods = std::move(*methods);
@@ -590,6 +605,8 @@ void PullFrame::OnLoaded(Loaded loaded, std::int64_t keep) {
     if (firstConnect) SetTitle(GetTitle() + L" - " + client_->Target().repo.WebUrl());
     pulls_   = std::move(loaded.pulls);
     methods_ = std::move(loaded.methods);
+    if (loaded.focused) pulls_.insert(pulls_.begin(), std::move(*loaded.focused));
+    focus_ = 0;
     checks_->Clear();
     checks_->UseClient(*client_);
     details_.clear();

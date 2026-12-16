@@ -683,10 +683,13 @@ if(GITTOOLS_FORGE)
     target_sources(gittools PRIVATE
         src/cli/PullRequests.cpp
         src/cli/Checks.cpp
+        src/cli/Issues.cpp
         src/ui/CheckCache.cpp
         src/ui/ChecksWindow.cpp
         src/ui/ForgeBrowse.cpp
         src/ui/ForgeForms.cpp
+        src/ui/ForgeRefs.cpp
+        src/ui/IssueWindow.cpp
         src/ui/ForgeLogin.cpp
         src/ui/PullRequestWindow.cpp
     )

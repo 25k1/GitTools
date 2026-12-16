@@ -69,6 +69,18 @@ constexpr ColumnDef kCheckDefs[] = {
     {kCheckStarted, L"started", L"Started", 130},
 };
 
+constexpr ColumnDef kIssueDefs[] = {
+    {kIssueState, L"state", L"State", 70},
+    {kIssueNumber, L"number", L"Number", 70, true},
+    {kIssueTitle, L"title", L"Title", 420},
+    {kIssueAuthor, L"author", L"Author", 130},
+    {kIssueLabels, L"labels", L"Labels", 160},
+    {kIssueAssignees, L"assignees", L"Assignees", 140},
+    {kIssueMilestone, L"milestone", L"Milestone", 110},
+    {kIssueUpdated, L"updated", L"Updated", 130},
+    {kIssueComments, L"comments", L"Comments", 80, true},
+};
+
 bool Available(const ColumnDef& def) {
     return kForgeColumns || !def.forge;
 }
@@ -87,6 +99,7 @@ static_assert(Indexed(kBranchDefs, kBranchColumnCount));
 static_assert(Indexed(kTodoDefs, kTodoColumnCount));
 static_assert(Indexed(kPullDefs, kPullColumnCount));
 static_assert(Indexed(kCheckDefs, kCheckColumnCount));
+static_assert(Indexed(kIssueDefs, kIssueColumnCount));
 
 }
 
@@ -96,12 +109,13 @@ const ColumnSet kBranchColumns{L"Branches", L"branchcolumns", kBranchDefs};
 const ColumnSet kTodoColumns{L"Rebase", L"todocolumns", kTodoDefs};
 const ColumnSet kPullColumns{L"Pull requests", L"pullcolumns", kPullDefs};
 const ColumnSet kCheckColumns{L"Checks", L"checkcolumns", kCheckDefs};
+const ColumnSet kIssueColumns{L"Issues", L"issuecolumns", kIssueDefs};
 
 std::span<const ColumnSet* const> ColumnSets() {
     static const ColumnSet* const sets[] = {
         &kCommitColumns, &kChangeColumns, &kBranchColumns, &kTodoColumns,
 #if GITTOOLS_FORGE
-        &kPullColumns,   &kCheckColumns,
+        &kPullColumns,   &kIssueColumns,  &kCheckColumns,
 #endif
     };
     return sets;

@@ -11,6 +11,7 @@
 #include "cli/PullLog.hpp"
 #if GITTOOLS_FORGE
 #include "cli/Checks.hpp"
+#include "cli/Issues.hpp"
 #include "cli/PullRequests.hpp"
 #endif
 #include "cli/Rebase.hpp"
@@ -63,10 +64,11 @@ int RunUsage() {
 #if GITTOOLS_FORGE
         L"  gittools pr                    open the pull request window\n"
         L"  gittools checks [REVISION]     show the ci checks of a commit\n"
+        L"  gittools issues [NUMBER | new] open the issue window\n"
 #endif
         L"  gittools diff-view             show a diff read from standard input\n"
         L"  gittools install-alias         add `git pl` / `lg` / `br` / `ci` / `rb` / "
-        L"`pr` / `ck` to "
+        L"`pr` / `is` / `ck` to "
         L"~/.gitconfig\n"
         L"  gittools uninstall-alias       remove those aliases\n"
         L"  gittools install-diff          open `git diff` in gittools (pager.diff)\n"
@@ -109,6 +111,7 @@ constexpr Command kCommands[] = {
 #if GITTOOLS_FORGE
     {L"pr",               RunPullRequests,                     Console::KeepUntilDetached},
     {L"checks",           RunChecks,                           Console::KeepUntilDetached},
+    {L"issues",           RunIssues,                           Console::KeepUntilDetached},
 #endif
     {kDiffViewCommand,    RunDiffView,                         Console::KeepUntilDetached},
     {L"install-alias",    WithoutArgs<RunInstallAlias>,        Console::Keep             },

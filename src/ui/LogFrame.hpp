@@ -10,6 +10,7 @@
 #include "ui/ChangeList.hpp"
 #if GITTOOLS_FORGE
 #include "ui/CheckCache.hpp"
+#include "ui/ForgeRefs.hpp"
 #endif
 #include "ui/FindDialog.hpp"
 #include "ui/ListView.hpp"
@@ -151,6 +152,7 @@ private:
     void                       CopyCommitText(CommitPart part);
     void                       OpenCommitInBrowser();
     MenuEntries                CommitEntries();
+    MenuEntries                MessageEntries();
     void                       Reload();
 
     LogWindowParams                       params_;
@@ -185,6 +187,7 @@ private:
     BackgroundTask                        browser_{this};
 #if GITTOOLS_FORGE
     std::unique_ptr<CheckCache> checks_;
+    std::unique_ptr<RefOpener>  refs_;
 #endif
 };
 

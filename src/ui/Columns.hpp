@@ -79,6 +79,19 @@ enum PullColumn {
     kPullColumnCount,
 };
 
+enum IssueColumn {
+    kIssueState,
+    kIssueNumber,
+    kIssueTitle,
+    kIssueAuthor,
+    kIssueLabels,
+    kIssueAssignees,
+    kIssueMilestone,
+    kIssueUpdated,
+    kIssueComments,
+    kIssueColumnCount,
+};
+
 enum CheckColumn {
     kCheckState,
     kCheckName,
@@ -94,6 +107,7 @@ extern const ColumnSet kBranchColumns;
 extern const ColumnSet kTodoColumns;
 extern const ColumnSet kPullColumns;
 extern const ColumnSet kCheckColumns;
+extern const ColumnSet kIssueColumns;
 
 std::span<const ColumnSet* const> ColumnSets();
 

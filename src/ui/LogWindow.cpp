@@ -123,6 +123,7 @@ LogFrame::LogFrame(LogWindowParams params)
 #if GITTOOLS_FORGE
     checks_ = std::make_unique<CheckCache>(this, params_.repo.root,
                                            [this] { commits_->Refresh(); });
+    refs_   = std::make_unique<RefOpener>(this, params_.repo);
 #endif
     AddLabel(L"&Message");
     message_ = CreateReadOnlyText(panel);
@@ -181,17 +182,18 @@ std::vector<MenuSection> LogFrame::Menus() {
     return {
         {L"&File", FileMenu(changes_->FileEntries())},
         {L"&Edit",
-         AppendGroup(AppendGroup(AppendGroup({{L"&Undo last rewrite...\tCtrl+Z",
-                                               [this] { UndoLastRewrite(); },
-                                               !params_.repo.workTree.empty()}},
-         CommitEntries()),
+         AppendGroup(
+             AppendGroup(AppendGroup({{L"&Undo last rewrite...\tCtrl+Z",
+                                       [this] { UndoLastRewrite(); },
+                                       !params_.repo.workTree.empty()}},
+         AppendGroup(CommitEntries(), MessageEntries())),
          changes_->EditEntries()),
          {
-                         {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
-                         {L"Find &next\tF3", [this] { FindAgain(true); }},
-                         {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
-                         {L"&Go to commit...\tCtrl+G", [this] { GoToCommit(); }},
-                     })},
+                 {L"&Find...\tCtrl+F", [this] { OpenFindDialog(); }},
+                 {L"Find &next\tF3", [this] { FindAgain(true); }},
+                 {L"Find &previous\tShift+F3", [this] { FindAgain(false); }},
+                 {L"&Go to commit...\tCtrl+G", [this] { GoToCommit(); }},
+             })},
         {L"&Working tree",
          AppendGroup(AppendGroup({{L"&Commit...\tCtrl+K", [this] { CommitChanges(); },
                                    !params_.repo.workTree.empty()}},
@@ -739,6 +741,14 @@ MenuEntries LogFrame::CommitEntries() {
     }, selected});
 #endif
     return ScopedTo(commits_, std::move(entries));
+}
+
+MenuEntries LogFrame::MessageEntries() {
+#if GITTOOLS_FORGE
+    return refs_->Entries(message_);
+#else
+    return {};
+#endif
 }
 
 void LogFrame::Reload() {
