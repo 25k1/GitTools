@@ -344,6 +344,7 @@ if(GITTOOLS_FORGE)
         src/forge/Dates.cpp
         src/forge/Forge.cpp
         src/forge/Http.cpp
+        src/forge/Issues.cpp
         src/forge/Json.cpp
         src/forge/Markdown.cpp
         src/forge/PullRequests.cpp
