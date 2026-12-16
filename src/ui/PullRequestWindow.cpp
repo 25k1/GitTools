@@ -19,6 +19,7 @@
 #include "ui/ForgeRefs.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
+#include "ui/PullReview.hpp"
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 
@@ -345,9 +346,11 @@ private:
     void JumpEntry(bool forward);
     void Report(const std::wstring& text);
 
-    std::optional<ChangesDiff> DiffOfChanges(const std::vector<size_t>& rows) const;
+    std::optional<ChangesDiff>  DiffOfChanges(const std::vector<size_t>& rows) const;
+    std::shared_ptr<PullReview> ReviewOf(const PullRequest& pr) const;
 
     void ViewDiff();
+    void SubmitReview();
     void Checkout();
     void NewPull();
     void Comment();
@@ -379,8 +382,9 @@ private:
     BackgroundTask                     detailTask_{this};
     BackgroundTask                     action_{this};
     std::unique_ptr<CheckCache>        checks_;
-    std::int64_t                       focus_;
-    RefOpener                          refs_;
+    mutable std::map<std::int64_t, std::shared_ptr<PullReview>> reviews_;
+    std::int64_t                                                focus_;
+    RefOpener                                                   refs_;
 };
 
 PullFrame::PullFrame(PullWindowParams params)
@@ -488,16 +492,17 @@ MenuEntries PullFrame::PullEntries() {
     entries.insert(
         entries.end(),
         {
-            {L"Check &out\tCtrl+O",             [this] { Checkout(); },      has           },
-            {L"&New pull request...\tCtrl+N",   [this] { NewPull(); },       ready         },
+            {L"Check &out\tCtrl+O",              [this] { Checkout(); },      has           },
+            {L"&New pull request...\tCtrl+N",    [this] { NewPull(); },       ready         },
             kMenuSeparator,
-            {L"&Comment...\tCtrl+M",            [this] { Comment(); },       has           },
-            {L"&Merge...\tCtrl+Shift+M",        [this] { Merge(); },         open          },
-            {open ? L"C&lose" : L"Re&open",     [this] { ToggleOpen(); },    has && !merged},
+            {L"&Comment...\tCtrl+M",             [this] { Comment(); },       has           },
+            {L"Submit &review...\tCtrl+Shift+R", [this] { SubmitReview(); },  has           },
+            {L"&Merge...\tCtrl+Shift+M",         [this] { Merge(); },         open          },
+            {open ? L"C&lose" : L"Re&open",      [this] { ToggleOpen(); },    has && !merged},
             kMenuSeparator,
-            {L"Show chec&ks\tCtrl+Shift+K",     [this] { ShowChecks(); },    has           },
-            {L"Open in &browser\tCtrl+Shift+B", [this] { OpenInBrowser(); },
-             pr && !pr->url.empty()                                                        },
+            {L"Show chec&ks\tCtrl+Shift+K",      [this] { ShowChecks(); },    has           },
+            {L"Open in &browser\tCtrl+Shift+B",  [this] { OpenInBrowser(); },
+             pr && !pr->url.empty()                                                         },
     });
     return entries;
 }
@@ -719,7 +724,29 @@ std::optional<ChangesDiff> PullFrame::DiffOfChanges(
         if (!diff) return diff;
         return FilterDiff(*diff, paths);
     },
-                       pr->headSha};
+                       pr->headSha,
+                       ReviewOf(*pr)};
+}
+
+std::shared_ptr<PullReview> PullFrame::ReviewOf(const PullRequest& pr) const {
+    if (!client_) return nullptr;
+    std::shared_ptr<PullReview>& review = reviews_[pr.number];
+    if (!review || review->Pull().headSha != pr.headSha) {
+        review = std::make_shared<PullReview>(*client_, pr, params_.repo);
+    }
+    return review;
+}
+
+void PullFrame::SubmitReview() {
+    const PullRequest* pr = Selected();
+    if (!pr || !client_) return;
+    ReviewOf(*pr)->Submit(this, action_, [this, number = pr->number] {
+        details_.erase(number);
+        if (SelectedNumber() == number) {
+            shown_ = -1;
+            OnSelectionChanged();
+        }
+    });
 }
 
 void PullFrame::ViewDiff() {
@@ -732,6 +759,7 @@ void PullFrame::ViewDiff() {
     p.load     = [client = *client_, number = pr->number](ProcessCanceller& cancel) {
         return LoadPullDiff(client, number, &cancel);
     };
+    p.review = ReviewOf(*pr);
     ShowDiffWindow(this, p);
 }
 

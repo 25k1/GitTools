@@ -700,6 +700,7 @@ if(GITTOOLS_FORGE)
         src/ui/RedmineLogin.cpp
         src/ui/PullRequestWindow.cpp
         src/ui/PushNotesDialog.cpp
+        src/ui/PullReview.cpp
     )
 endif()
 
