@@ -311,6 +311,7 @@ add_library(gittools_core OBJECT
     src/git/Rebase.cpp
     src/git/Transcript.cpp
     src/git/WorkTree.cpp
+    src/forge/Remote.cpp
     ${GITTOOLS_PLATFORM_DIR}/Compression.cpp
     ${GITTOOLS_PLATFORM_DIR}/Encoding.cpp
     ${GITTOOLS_PLATFORM_DIR}/Process.cpp

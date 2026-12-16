@@ -6,6 +6,7 @@ add_executable(gittools_tests
     DiffTests.cpp
     EditorFileTests.cpp
     EncodingTests.cpp
+    ForgeRemoteTests.cpp
     GitTests.cpp
     WorkTreeTests.cpp
     ParserTests.cpp
