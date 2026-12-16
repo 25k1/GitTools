@@ -251,4 +251,20 @@ std::wstring ForgeClient::PageQuery() const {
     return target_.kind == ForgeKind::GitHub ? L"per_page=100" : L"limit=50";
 }
 
+GitResult<std::wstring> VerifyForgeToken(const ForgeTarget&  target,
+                                         const std::wstring& token,
+                                         const std::wstring& cwd,
+                                         ProcessCanceller*   cancel) {
+    const ForgeClient client(target, ForgeCredential{{}, token, L"token"},
+                             HttpProxyFor(target.repo.webBase, cwd));
+    GitResult<Json>   user = client.GetJson(client.ApiUrl(L"/user"), cancel);
+    if (!user) return std::unexpected(user.error());
+    std::wstring login = JsonString(*user, "login");
+    if (login.empty()) {
+        return std::unexpected(
+            GitError{target.repo.host + L" did not say whose token it is."});
+    }
+    return login;
+}
+
 }

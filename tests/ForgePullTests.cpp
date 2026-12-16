@@ -171,7 +171,7 @@ TEST_CASE("the conversation starts with the description and follows time") {
         &starts);
     CHECK(text == L"alice opened this:\nLine one\nLine two\n\nSomeone approved.\n\nbob "
                   L"commented:\nOk");
-    CHECK(starts == std::vector<size_t>{0, 4, 6});
+    CHECK(starts == std::vector<size_t>{0, 38, 57});
 }
 
 TEST_CASE("request bodies differ per forge") {

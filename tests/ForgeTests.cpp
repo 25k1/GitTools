@@ -250,3 +250,38 @@ TEST_CASE("a live gitea server serves the api to a token" *
     CHECK(JsonString(*repo, "name") == L"gittools-probe");
     CHECK(JsonString(JsonMember(*repo, "owner"), "login") == login);
 }
+
+TEST_CASE("tea logins are read from its config") {
+    const std::vector<TeaLogin> logins = ParseTeaLogins("# tea\n"
+                                                        "logins:\n"
+                                                        "- name: home\n"
+                                                        "  url: https://git.example.com\n"
+                                                        "  token: \"abc\"\n"
+                                                        "  user: bob\n"
+                                                        "- name: broken\n"
+                                                        "  url: https://other\n"
+                                                        "preferences:\n"
+                                                        "  editor: false\n"
+                                                        "  token: nope\n");
+    REQUIRE(logins.size() == 1);
+    CHECK(logins[0].url == L"https://git.example.com");
+    CHECK(logins[0].user == L"bob");
+    CHECK(logins[0].token == L"abc");
+    CHECK(ParseTeaLogins("").empty());
+}
+
+TEST_CASE("credentials are stored through git's credential helpers") {
+    const TempRepo     repo("gittools-tests-forge-store");
+    const std::wstring store = repo.Path() + L"/store";
+    repo.Git({L"config", L"--add", L"credential.helper", L""});
+    std::wstring helper = L"store --file=" + store;
+    std::ranges::replace(helper, L'\\', L'/');
+    repo.Git({L"config", L"--add", L"credential.helper", helper});
+    const RemoteRepo server = *ParseRemoteUrl(L"https://git.example.invalid/team/app");
+    REQUIRE(StoreForgeCredential(server, L"bob", L"t0ken", repo.Path()));
+    const std::optional<ForgeCredential> found = FindForgeCredential(ForgeKind::Gitea,
+                                                                     server, repo.Path());
+    REQUIRE(found);
+    CHECK(found->secret == L"t0ken");
+    CHECK(found->user == L"bob");
+}

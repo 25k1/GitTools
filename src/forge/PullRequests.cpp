@@ -217,21 +217,14 @@ std::vector<PullEvent> Conversation(const PullRequest&     pr,
 std::wstring FormatConversation(const std::vector<PullEvent>& events,
                                 std::vector<size_t>*          starts) {
     std::wstring text;
-    size_t       line = 0;
     for (const PullEvent& event : events) {
-        if (!text.empty()) {
-            text += L"\n\n";
-            line += 2;
-        }
-        if (starts) starts->push_back(line);
+        if (!text.empty()) text += L"\n\n";
+        if (starts) starts->push_back(text.size());
         const std::wstring when = FormatForgeTime(event.time);
         const std::wstring body = CleanMarkdown(event.body);
         text += (event.author.empty() ? L"Someone" : event.author) + L" " + event.action +
                 (when.empty() ? L"" : L", " + when) + (body.empty() ? L"." : L":");
-        if (!body.empty()) {
-            text += L"\n" + body;
-            line += 1 + static_cast<size_t>(std::ranges::count(body, L'\n'));
-        }
+        if (!body.empty()) text += L"\n" + body;
     }
     return text;
 }

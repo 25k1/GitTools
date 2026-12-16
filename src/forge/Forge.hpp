@@ -34,6 +34,11 @@ namespace git_tools {
                                                     const std::wstring& cwd,
                                                     ProcessCanceller*   cancel);
 
+[[nodiscard]] GitResult<std::wstring> VerifyForgeToken(const ForgeTarget&  target,
+                                                       const std::wstring& token,
+                                                       const std::wstring& cwd,
+                                                       ProcessCanceller*   cancel);
+
 class ForgeClient {
 public:
     ForgeClient(ForgeTarget target, std::optional<ForgeCredential> credential,

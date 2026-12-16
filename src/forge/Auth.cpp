@@ -6,6 +6,7 @@
 #include "util/System.hpp"
 #include "util/Text.hpp"
 
+#include <algorithm>
 #include <span>
 
 namespace git_tools {
@@ -122,6 +123,130 @@ HttpHeaders AuthHeaders(ForgeKind kind, const ForgeCredential& credential) {
     return {
         {"Authorization", "token " + secret}
     };
+}
+
+std::vector<TeaLogin> ParseTeaLogins(std::string_view yaml) {
+    std::vector<TeaLogin> logins;
+    bool                  inLogins = false;
+    ForEachLine(Utf8ToWide(yaml), [&](std::wstring_view line) {
+        const size_t indent = line.find_first_not_of(L' ');
+        if (indent == line.npos || line[indent] == L'#') return;
+        if (indent == 0 && line[0] != L'-') {
+            inLogins = line.starts_with(L"logins:");
+            return;
+        }
+        if (!inLogins) return;
+        std::wstring_view entry = line.substr(indent);
+        if (entry.starts_with(L"- ")) {
+            logins.emplace_back();
+            entry.remove_prefix(2);
+        }
+        if (logins.empty()) return;
+        const size_t colon = entry.find(L':');
+        if (colon == entry.npos) return;
+        const std::wstring key   = Trim(entry.substr(0, colon));
+        std::wstring       value = Trim(entry.substr(colon + 1));
+        if (value.size() >= 2 && (value.front() == L'"' || value.front() == L'\'') &&
+            value.back() == value.front()) {
+            value = value.substr(1, value.size() - 2);
+        }
+        if (key == L"url") logins.back().url = value;
+        if (key == L"user") logins.back().user = value;
+        if (key == L"token") logins.back().token = value;
+    });
+    std::erase_if(logins,
+                  [](const TeaLogin& l) { return l.url.empty() || l.token.empty(); });
+    return logins;
+}
+
+std::optional<std::wstring> TeaToken(const RemoteRepo& repo) {
+    std::vector<std::wstring> files;
+    if (std::wstring xdg = EnvironmentVariable(L"XDG_CONFIG_HOME"); !xdg.empty()) {
+        files.push_back(xdg + L"/tea/config.yml");
+    }
+#ifdef _WIN32
+    for (const wchar_t* base : {L"LOCALAPPDATA", L"APPDATA"}) {
+        if (std::wstring dir = EnvironmentVariable(base); !dir.empty()) {
+            files.push_back(dir + L"\\tea\\config.yml");
+        }
+    }
+#else
+    if (std::wstring home = EnvironmentVariable(L"HOME"); !home.empty()) {
+        files.push_back(home + L"/.config/tea/config.yml");
+    }
+#endif
+    for (const std::wstring& file : files) {
+        for (const TeaLogin& login : ParseTeaLogins(ReadFileBytes(file))) {
+            const std::optional<RemoteRepo> server = ParseRemoteUrl(login.url + L"/x/y");
+            if (server && server->host == repo.host) return login.token;
+        }
+    }
+    return std::nullopt;
+}
+
+std::optional<std::wstring> GhToken(const RemoteRepo& repo, const std::wstring& user) {
+#ifdef _WIN32
+    const std::wstring gh = FindOnPath(L"gh.exe");
+#else
+    const std::wstring gh = FindOnPath(L"gh");
+#endif
+    if (gh.empty()) return std::nullopt;
+    std::vector<std::wstring> args = {L"auth", L"token", L"--hostname", repo.host};
+    if (!user.empty()) args.insert(args.end(), {L"--user", user});
+    const ProcessResult r     = RunProcess(gh, args, L"");
+    std::wstring        token = Trim(Utf8ToWide(r.stdoutText));
+    if (!r.ok() || token.empty()) return std::nullopt;
+    return token;
+}
+
+std::wstring TokenPageUrl(ForgeKind kind, const RemoteRepo& repo) {
+    if (kind == ForgeKind::GitHub) {
+        return repo.webBase +
+               L"/settings/tokens/new?scopes=repo,read:org,workflow&description=gittools";
+    }
+    return repo.webBase + L"/user/settings/applications";
+}
+
+std::vector<std::wstring> ForgeAccounts(const RemoteRepo& repo) {
+    std::vector<std::wstring> accounts;
+    const std::wstring        list = ConfigGet(HostKey(repo) + L".accounts");
+    for (size_t pos = 0; pos <= list.size();) {
+        const size_t       comma = std::min(list.find(L',', pos), list.size());
+        const std::wstring name  = Trim(std::wstring_view(list).substr(pos, comma - pos));
+        if (!name.empty() && std::ranges::find(accounts, name) == accounts.end()) {
+            accounts.push_back(name);
+        }
+        pos = comma + 1;
+    }
+    return accounts;
+}
+
+GitResult<> RememberForgeAccount(const RemoteRepo& repo, const std::wstring& user,
+                                 const std::wstring& cwd, bool forThisRepo) {
+    std::vector<std::wstring> accounts = ForgeAccounts(repo);
+    if (std::ranges::find(accounts, user) == accounts.end()) {
+        accounts.push_back(user);
+        if (!ConfigSet(HostKey(repo) + L".accounts", Join(accounts, L","))) {
+            return std::unexpected(GitError{L"Failed to save the account list."});
+        }
+    }
+    if (!forThisRepo) return {};
+    return Checked(
+        L"git config",
+        RunGit({L"config", L"--local", L"gittools." + HostKey(repo) + L".account", user},
+               cwd));
+}
+
+GitResult<> StoreForgeCredential(const RemoteRepo& repo, const std::wstring& user,
+                                 const std::wstring& secret, const std::wstring& cwd) {
+    std::string request = CredentialRequest(repo, user);
+    request.pop_back();
+    request += "password=" + WideToUtf8(secret) + "\n\n";
+    const ProcessResult r = RunGitUnlogged({L"credential", L"approve"}, cwd, &request,
+                                           nullptr);
+    if (r.ok()) return {};
+    return std::unexpected(
+        GitError{L"git credential approve failed: " + Trim(Utf8ToWide(r.stderrText))});
 }
 
 }
