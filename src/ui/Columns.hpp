@@ -63,10 +63,22 @@ enum TodoColumn {
     kTodoColumnCount,
 };
 
+enum PullColumn {
+    kPullState,
+    kPullNumber,
+    kPullTitle,
+    kPullAuthor,
+    kPullBranch,
+    kPullUpdated,
+    kPullComments,
+    kPullColumnCount,
+};
+
 extern const ColumnSet kCommitColumns;
 extern const ColumnSet kChangeColumns;
 extern const ColumnSet kBranchColumns;
 extern const ColumnSet kTodoColumns;
+extern const ColumnSet kPullColumns;
 
 std::span<const ColumnSet* const> ColumnSets();
 

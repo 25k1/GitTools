@@ -117,6 +117,9 @@ struct NewPullRequest {
 [[nodiscard]] GitResult<std::optional<PullRequest>> FindOpenPullForBranch(
     const ForgeClient& client, const std::wstring& branch, ProcessCanceller* cancel);
 
+[[nodiscard]] bool ShouldOfferPullRequest(const std::wstring& cwd,
+                                          ProcessCanceller*   cancel);
+
 [[nodiscard]] GitResult<std::wstring> CheckoutPullRequest(const ForgeTarget&  target,
                                                           const PullRequest&  pr,
                                                           const std::wstring& cwd);

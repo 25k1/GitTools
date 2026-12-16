@@ -677,7 +677,12 @@ if(MSVC AND GITTOOLS_STATIC_CRT AND NOT GITTOOLS_EXCEPTIONS)
     target_sources(gittools PRIVATE src/platform/win/StdHooks.cpp)
 endif()
 if(GITTOOLS_FORGE)
-    target_sources(gittools PRIVATE src/ui/ForgeBrowse.cpp)
+    target_sources(gittools PRIVATE
+        src/cli/PullRequests.cpp
+        src/ui/ForgeBrowse.cpp
+        src/ui/ForgeLogin.cpp
+        src/ui/PullRequestWindow.cpp
+    )
 endif()
 
 gittools_configure_target(gittools)

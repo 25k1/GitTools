@@ -7,6 +7,9 @@
 #include "ui/BackgroundTask.hpp"
 #include "ui/Columns.hpp"
 #include "ui/ForgeBrowse.hpp"
+#if GITTOOLS_FORGE
+#include "ui/PullRequestWindow.hpp"
+#endif
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogWindow.hpp"
@@ -191,7 +194,15 @@ std::vector<MenuSection> BranchFrame::Menus() {
         {L"&File", FileMenu(ActionEntries())},
         {L"&Edit", CopyEntries()},
         {L"&View",
-         AppendGroup(FilterEntries(), {{L"&Refresh\tF5", [this] { Reload(); }}})},
+         AppendGroup(FilterEntries(),
+         {
+                         {L"&Refresh\tF5", [this] { Reload(); }},
+#if GITTOOLS_FORGE
+                         kMenuSeparator,
+                         {L"&Pull requests",
+                          [this] { ShowPullRequestWindow({params_.repo, false}); }},
+#endif
+                     })},
     };
 }
 

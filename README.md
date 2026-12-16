@@ -20,6 +20,7 @@ TortoiseGit's shell extension started hanging and crashing Explorer on my machin
 - **Diff viewer** - select one or more files to read their diffs together. Find with `Ctrl+F`. `Ctrl+E` opens the file in your editor, and `Ctrl+Shift+E` opens it at the matching line of the real file. Added and removed lines play a sound as you arrow through them, and `Ctrl+I` hides the `+`/`-` markers while keeping the sounds; `Ctrl+Shift+C` still copies with markers. Long lines can be wrapped at a set width; the wrapped part of a line starts with its marker and `> ` (copying gives the original line). `H`, `F` and `C` jump to the next hunk, file or change (`Shift` for previous), `Ctrl+G` goes to a line. Every command is also in the menu bar and the context menu.
 - **`git diff`** - optionally opens in gittools instead of the terminal pager (`gittools install-diff`, or File > Options): a list of the changed files with File and Edit menus, where `Enter` opens the selected files in the diff viewer (`Ctrl+A` selects all).
 - **Git's editor** - `gittools install-editor` makes gittools git's editor: commit, merge and tag messages open in a message dialog, `git rebase -i` opens the rebase window, and anything else goes to your previous editor.
+- **`git pr`** - pull request window for GitHub and Gitea: open, closed or all pull requests (`Ctrl+1`/`2`/`3`), the conversation (`H` and `Shift+H` move between entries) and the changed files (`Enter` shows the diff). Check out (`Ctrl+O`), create (`Ctrl+N`), comment (`Ctrl+M`), merge (`Ctrl+Shift+M`), close or reopen. Signing in takes an access token, or reuses a `gh` or `tea` login; File > Switch account picks another account for the repository. After `Commit and push` the commit window offers to create a pull request when the branch has none.
 - **GitHub and Gitea** - `Ctrl+Shift+B` opens the selected commit (log), the file at the current line (diff viewer) or a branch compared with the default branch (branch window) in your browser; `Ctrl+Shift+P` in the branch window opens a new pull request page. Self-hosted Gitea servers are recognised automatically.
 - **Status bar** - shows the running git command and whether it succeeded, failed or was cancelled.
 
@@ -63,7 +64,7 @@ yourself as above: `gittools.exe` on Windows, `gittools-linux-x86_64` on Linux
 gittools install-alias
 ```
 
-That registers `git pl`, `git lg`, `git br`, `git ci` and `git rb` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
+That registers `git pl`, `git lg`, `git br`, `git ci`, `git rb` and `git pr` in your global git config, pointing at the exe by full path. Re-run it if you move the binary;
 `gittools uninstall-alias` removes them.
 
 ## Subcommands
@@ -75,6 +76,7 @@ That registers `git pl`, `git lg`, `git br`, `git ci` and `git rb` in your globa
 | `gittools log-range OLD NEW` | log dialog for `OLD..NEW` |
 | `gittools branch` | branch and tag window |
 | `gittools commit` | commit window |
+| `gittools pr` | pull request window |
 | `gittools rebase [UPSTREAM]` | interactive rebase onto UPSTREAM (default: the upstream branch), or the conflict window when a rebase or merge is in progress |
 | `gittools install-alias` / `uninstall-alias` | add or remove the aliases |
 | `gittools install-diff` / `uninstall-diff` | make `git diff` open in the diff viewer, or undo it |
@@ -110,6 +112,10 @@ Settings live in your global git config under `gittools`. File > Options and the
 | `gittools.<host>.forge` | auto-detect | `github` or `gitea` for a server, e.g. `gittools.git.example.com.forge`; detected and saved on first use |
 | `gittools.<host>.token` | none | API token for a server when git's credential helper has none; `GH_TOKEN`/`GITHUB_TOKEN` and `GITEA_TOKEN` also work |
 | `gittools.<host>.accounts` | none | Comma-separated account names on a server; the first is the default, and `gittools.<host>.account` in a repository's own config picks another |
+| `gittools.pullcolumns` | `state,number,title,author,branch,updated,comments` | Columns of the pull request list |
+| `gittools.pullfilter` | `open` | Pull requests shown: `open`, `closed` or `all` |
+| `gittools.mergemethod`, `mergedeleteremote`, `mergedeletelocal` | `merge`, `true`, `true` | Merge dialog choices, remembered between merges |
+| `gittools.dateformat` | `relative` | Dates in pull request windows: `relative` ("3 days ago") or `absolute` |
 | `gittools.debug` | `false` | Show the Output pane with the full git transcript |
 
 Quote the editor path only if it contains spaces:

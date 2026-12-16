@@ -14,6 +14,11 @@
 #include "ui/Widgets.hpp"
 #include "ui/WorkTreeActions.hpp"
 
+#if GITTOOLS_FORGE
+#include "forge/PullRequests.hpp"
+#include "ui/PullRequestWindow.hpp"
+#endif
+
 #include <wx/button.h>
 #include <wx/checkbox.h>
 #include <wx/panel.h>
@@ -48,7 +53,17 @@ struct Committed {
     GitResult<>                        commit;
     std::optional<GitResult<PushPlan>> plan;
     GitResult<>                        push;
+    bool                               offerPull = false;
 };
+
+bool OfferPullAfterPush(const std::wstring& cwd) {
+#if GITTOOLS_FORGE
+    return ShouldOfferPullRequest(cwd, nullptr);
+#else
+    (void)cwd;
+    return false;
+#endif
+}
 
 class CommitFrame : public ToolFrame {
 public:
@@ -74,6 +89,7 @@ private:
     void Commit(bool push);
     void FinishCommit(Committed done);
     void PushTo(const PushPlan& plan, const std::wstring& remote);
+    void CloseOrOfferPull(bool offer);
 
     void ViewDiff();
     void Discard();
@@ -318,7 +334,8 @@ void CommitFrame::Commit(bool push) {
         if (!done.commit || !push) return done;
         done.plan = LoadPushPlan(cwd);
         if (*done.plan && ((*done.plan)->hasUpstream || !(*done.plan)->remote.empty())) {
-            done.push = Push(**done.plan, (*done.plan)->remote, cwd);
+            done.push      = Push(**done.plan, (*done.plan)->remote, cwd);
+            done.offerPull = done.push && OfferPullAfterPush(cwd);
         }
         return done;
     }, [this](Committed done) { FinishCommit(std::move(done)); });
@@ -346,20 +363,38 @@ void CommitFrame::FinishCommit(Committed done) {
     } else if (!done.push) {
         ReportError(this, L"Push failed", done.push.error());
     }
+    CloseOrOfferPull(done.offerPull);
+}
+
+void CommitFrame::CloseOrOfferPull(bool offer) {
+#if GITTOOLS_FORGE
+    if (offer && AskYesNo(this, L"Pull request",
+                          L"No pull request is open for this branch. Create one?")) {
+        ShowPullRequestWindow({params_.repo, true});
+    }
+#else
+    (void)offer;
+#endif
     Close();
 }
 
 void CommitFrame::PushTo(const PushPlan& plan, const std::wstring& remote) {
     busy_ = true;
     RefreshStatus();
+    struct Pushed {
+        GitResult<> result;
+        bool        offerPull = false;
+    };
     task_.Run([plan, remote, cwd = params_.repo.workTree](ProcessCanceller&) {
-        return Push(plan, remote, cwd);
-    }, [this](GitResult<> pushed) {
+        Pushed done{Push(plan, remote, cwd)};
+        done.offerPull = done.result && OfferPullAfterPush(cwd);
+        return done;
+    }, [this](Pushed pushed) {
         busy_ = false;
         RefreshStatus();
-        if (!pushed) ReportError(this, L"Push failed", pushed.error());
+        if (!pushed.result) ReportError(this, L"Push failed", pushed.result.error());
         NotifyRepositoryChanged();
-        Close();
+        CloseOrOfferPull(pushed.offerPull);
     });
 }
 

@@ -20,6 +20,9 @@
 #include "ui/ListView.hpp"
 #include "ui/LogTopRows.hpp"
 #include "ui/RebaseWindow.hpp"
+#if GITTOOLS_FORGE
+#include "ui/PullRequestWindow.hpp"
+#endif
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 #include "ui/WorkTreeActions.hpp"
@@ -197,6 +200,11 @@ std::vector<MenuSection> LogFrame::Menus() {
              {L"&Filter...\tCtrl+D", [this] { EditFilter(); }},
              {L"&Clear filter\tCtrl+Shift+D", [this] { ApplyFilter({}); },
               !filter_.empty()},
+#if GITTOOLS_FORGE
+             kMenuSeparator,
+             {L"&Pull requests",
+              [this] { ShowPullRequestWindow({params_.repo, false}); }},
+#endif
          }},
     };
 }

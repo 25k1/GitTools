@@ -42,6 +42,16 @@ constexpr ColumnDef kTodoDefs[] = {
     {kTodoHash,    L"hash",    L"Hash",    90 },
 };
 
+constexpr ColumnDef kPullDefs[] = {
+    {kPullState, L"state", L"State", 70},
+    {kPullNumber, L"number", L"Number", 70, true},
+    {kPullTitle, L"title", L"Title", 460},
+    {kPullAuthor, L"author", L"Author", 140},
+    {kPullBranch, L"branch", L"Branch", 220},
+    {kPullUpdated, L"updated", L"Updated", 130},
+    {kPullComments, L"comments", L"Comments", 80, true},
+};
+
 template <size_t N>
 constexpr bool Indexed(const ColumnDef (&defs)[N], size_t count) {
     for (size_t i = 0; i < N; ++i) {
@@ -54,6 +64,7 @@ static_assert(Indexed(kCommitDefs, kCommitColumnCount));
 static_assert(Indexed(kChangeDefs, kChangeColumnCount));
 static_assert(Indexed(kBranchDefs, kBranchColumnCount));
 static_assert(Indexed(kTodoDefs, kTodoColumnCount));
+static_assert(Indexed(kPullDefs, kPullColumnCount));
 
 }
 
@@ -61,13 +72,11 @@ const ColumnSet kCommitColumns{L"Commits", L"commitcolumns", kCommitDefs};
 const ColumnSet kChangeColumns{L"Changes", L"changecolumns", kChangeDefs};
 const ColumnSet kBranchColumns{L"Branches", L"branchcolumns", kBranchDefs};
 const ColumnSet kTodoColumns{L"Rebase", L"todocolumns", kTodoDefs};
+const ColumnSet kPullColumns{L"Pull requests", L"pullcolumns", kPullDefs};
 
 std::span<const ColumnSet* const> ColumnSets() {
     static const ColumnSet* const sets[] = {
-        &kCommitColumns,
-        &kChangeColumns,
-        &kBranchColumns,
-        &kTodoColumns,
+        &kCommitColumns, &kChangeColumns, &kBranchColumns, &kTodoColumns, &kPullColumns,
     };
     return sets;
 }

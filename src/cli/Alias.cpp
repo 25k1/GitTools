@@ -21,6 +21,9 @@ constexpr AliasSpec kAliases[] = {
     {L"br", L"branch"  },
     {L"ci", L"commit"  },
     {L"rb", L"rebase"  },
+#if GITTOOLS_FORGE
+    {L"pr", L"pr"      },
+#endif
 };
 
 std::wstring AliasKey(const AliasSpec& a) {

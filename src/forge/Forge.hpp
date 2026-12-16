@@ -49,6 +49,9 @@ public:
     [[nodiscard]] static ForgeClient For(ForgeTarget target, const std::wstring& cwd);
 
     [[nodiscard]] const ForgeTarget& Target() const { return target_; }
+    [[nodiscard]] ForgeClient        WithCredential(ForgeCredential credential) const {
+        return ForgeClient(target_, std::move(credential), proxy_);
+    }
     [[nodiscard]] bool         HasCredential() const { return credential_.has_value(); }
     [[nodiscard]] std::wstring ApiUrl(std::wstring_view path) const;
     [[nodiscard]] std::wstring RepoApiUrl(std::wstring_view path) const;

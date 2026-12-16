@@ -435,4 +435,17 @@ GitResult<std::wstring> CheckoutPullRequest(const ForgeTarget&  target,
     return name;
 }
 
+bool ShouldOfferPullRequest(const std::wstring& cwd, ProcessCanceller* cancel) {
+    const std::wstring branch = GitOutput(
+        {L"symbolic-ref", L"--quiet", L"--short", L"HEAD"}, cwd);
+    if (branch.empty()) return false;
+    GitResult<ForgeClient> client = ForgeClient::Connect(cwd, cancel);
+    if (!client) return false;
+    GitResult<std::wstring> base = DefaultBranch(client->Target(), cwd, cancel);
+    if (!base || *base == branch) return false;
+    GitResult<std::optional<PullRequest>> found = FindOpenPullForBranch(*client, branch,
+                                                                        cancel);
+    return found && !found->has_value();
+}
+
 }
