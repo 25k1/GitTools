@@ -138,8 +138,11 @@ private:
     const std::vector<float>& Clip(Sound sound) {
         std::vector<float>& clip = clips_[static_cast<size_t>(sound)];
         if (clip.empty()) {
-            clip = Decode(SoundBytes(sound), device_.playback.channels,
-                          device_.sampleRate);
+            const std::string_view bytes = SoundBytes(sound);
+            clip                         = bytes.empty()
+                                               ? SynthesizedSound(sound, device_.playback.channels,
+                                                                  device_.sampleRate)
+                                               : Decode(bytes, device_.playback.channels, device_.sampleRate);
         }
         return clip;
     }

@@ -629,6 +629,7 @@ FetchContent_MakeAvailable(wxWidgets)
 add_executable(gittools
     src/main.cpp
     src/audio/Audio.cpp
+    src/audio/Tones.cpp
     src/cli/Alias.cpp
     src/cli/Branches.cpp
     src/cli/Commit.cpp
