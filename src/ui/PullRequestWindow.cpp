@@ -14,6 +14,7 @@
 #include "ui/ChecksWindow.hpp"
 #include "ui/Columns.hpp"
 #include "ui/DiffWindow.hpp"
+#include "ui/ForgeForms.hpp"
 #include "ui/ForgeLogin.hpp"
 #include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
@@ -204,55 +205,19 @@ GitResult<PullDraft> PrepareDraft(const ForgeTarget& target, const std::wstring&
     return draft;
 }
 
-wxTextCtrl* AddField(FormDialog& dialog, const wchar_t* label,
-                     const std::wstring& value) {
-    auto* field = dialog.AddLabeled(label, [&value](wxWindow* parent) {
-        return new wxTextCtrl(parent, wxID_ANY, value);
-    });
-    field->SetMinSize(wxSize(dialog.FromDIP(420), -1));
-    return field;
-}
-
-wxTextCtrl* AddMultiline(FormDialog& dialog, const wchar_t* label,
-                         const std::wstring& value) {
-    dialog.Add(dialog.NewLabel(label));
-    auto* edit = new wxTextCtrl(&dialog, wxID_ANY, value, wxDefaultPosition,
-                                dialog.FromDIP(wxSize(560, 220)), wxTE_MULTILINE);
-    dialog.Add(edit, 1, true);
-    return edit;
-}
-
-std::wstring Value(const wxTextCtrl* field) {
-    return Trim(field->GetValue().ToStdWstring());
-}
-
-std::optional<std::wstring> AskComment(wxWindow* owner, const std::wstring& title) {
-    FormDialog  dialog(owner, title);
-    wxTextCtrl* edit = AddMultiline(dialog, L"&Comment:", {});
-    dialog.AcceptOnCtrlEnter();
-    dialog.CheckBeforeOk([&] {
-        if (!Value(edit).empty()) return true;
-        ShowError(&dialog, title, L"Write a comment.");
-        edit->SetFocus();
-        return false;
-    });
-    if (!dialog.Run(edit)) return std::nullopt;
-    return Value(edit);
-}
-
 std::optional<NewPullRequest> AskNewPull(wxWindow* owner, const PullDraft& draft) {
     const std::wstring title = L"New pull request from " + draft.head;
     FormDialog         dialog(owner, title);
-    wxTextCtrl*        base      = AddField(dialog, L"&Base branch:", draft.base);
-    wxTextCtrl*        name      = AddField(dialog, L"&Title:", draft.title);
-    wxTextCtrl*        body      = AddMultiline(dialog, L"&Description:", draft.body);
-    wxCheckBox*        isDraft   = dialog.AddCheck(L"&Draft", false);
-    wxTextCtrl*        reviewers = AddField(dialog, L"&Reviewers (comma-separated):", {});
+    wxTextCtrl*        base    = AddFormField(dialog, L"&Base branch:", draft.base);
+    wxTextCtrl*        name    = AddFormField(dialog, L"&Title:", draft.title);
+    wxTextCtrl*        body    = AddFormText(dialog, L"&Description:", draft.body);
+    wxCheckBox*        isDraft = dialog.AddCheck(L"&Draft", false);
+    wxTextCtrl* reviewers = AddFormField(dialog, L"&Reviewers (comma-separated):", {});
     dialog.AcceptOnCtrlEnter();
     dialog.CheckBeforeOk([&] {
-        wxTextCtrl* empty = Value(base).empty()   ? base
-                            : Value(name).empty() ? name
-                                                  : nullptr;
+        wxTextCtrl* empty = FieldText(base).empty()   ? base
+                            : FieldText(name).empty() ? name
+                                                      : nullptr;
         if (!empty) return true;
         ShowError(&dialog, title, L"Enter a base branch and a title.");
         empty->SetFocus();
@@ -261,12 +226,12 @@ std::optional<NewPullRequest> AskNewPull(wxWindow* owner, const PullDraft& draft
     if (!dialog.Run(name)) return std::nullopt;
 
     NewPullRequest pr;
-    pr.title             = Value(name);
-    pr.body              = Value(body);
+    pr.title             = FieldText(name);
+    pr.body              = FieldText(body);
     pr.head              = draft.head;
-    pr.base              = Value(base);
+    pr.base              = FieldText(base);
     pr.draft             = isDraft->GetValue();
-    const std::wstring r = Value(reviewers);
+    const std::wstring r = FieldText(reviewers);
     for (size_t pos = 0; pos <= r.size();) {
         const size_t       comma = std::min(r.find(L',', pos), r.size());
         const std::wstring who   = Trim(std::wstring_view(r).substr(pos, comma - pos));
@@ -715,27 +680,7 @@ void PullFrame::ClearDetail(const std::wstring& text) {
 }
 
 void PullFrame::JumpEntry(bool forward) {
-    if (starts_.empty()) return;
-    const size_t at = static_cast<size_t>(
-        std::max(conversation_->GetInsertionPoint(), 0L));
-    std::optional<size_t> target;
-    if (forward) {
-        const auto it = std::ranges::upper_bound(starts_, at);
-        if (it != starts_.end()) target = *it;
-    } else {
-        auto it = std::ranges::upper_bound(starts_, at);
-        if (it != starts_.begin() && *std::prev(it) == at) --it;
-        if (it != starts_.begin()) target = *std::prev(it);
-    }
-    if (!target && ConfigGetBool(kWrapAroundKey, false)) {
-        target = forward ? starts_.front() : starts_.back();
-    }
-    if (!target) {
-        wxBell();
-        return;
-    }
-    MoveCaret(conversation_, static_cast<long>(*target));
-    Announce(conversation_, text_.substr(*target, text_.find(L'\n', *target) - *target));
+    JumpToOffset(conversation_, text_, starts_, forward);
 }
 
 std::optional<ChangesDiff> PullFrame::DiffOfChanges(

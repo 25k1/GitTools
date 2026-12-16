@@ -9,6 +9,7 @@
 #include "ui/App.hpp"
 #include "ui/BackgroundTask.hpp"
 #include "ui/Columns.hpp"
+#include "ui/ForgeForms.hpp"
 #include "ui/ForgeLogin.hpp"
 #include "ui/ListView.hpp"
 #include "ui/ToolFrame.hpp"
@@ -511,27 +512,7 @@ void ChecksFrame::ClearLog(const std::wstring& key, CheckState state,
 }
 
 void ChecksFrame::Jump(const std::vector<size_t>& offsets, bool forward) {
-    if (offsets.empty()) return;
-    const size_t at = static_cast<size_t>(std::max(logView_->GetInsertionPoint(), 0L));
-    std::optional<size_t> target;
-    if (forward) {
-        const auto it = std::ranges::upper_bound(offsets, at);
-        if (it != offsets.end()) target = *it;
-    } else {
-        auto it = std::ranges::upper_bound(offsets, at);
-        if (it != offsets.begin() && *std::prev(it) == at) --it;
-        if (it != offsets.begin()) target = *std::prev(it);
-    }
-    if (!target && ConfigGetBool(kWrapAroundKey, false)) {
-        target = forward ? offsets.front() : offsets.back();
-    }
-    if (!target) {
-        wxBell();
-        return;
-    }
-    MoveCaret(logView_, static_cast<long>(*target));
-    Announce(logView_,
-             log_.text.substr(*target, log_.text.find(L'\n', *target) - *target));
+    JumpToOffset(logView_, log_.text, offsets, forward);
 }
 
 void ChecksFrame::Control(CheckAction action) {

@@ -686,6 +686,7 @@ if(GITTOOLS_FORGE)
         src/ui/CheckCache.cpp
         src/ui/ChecksWindow.cpp
         src/ui/ForgeBrowse.cpp
+        src/ui/ForgeForms.cpp
         src/ui/ForgeLogin.cpp
         src/ui/PullRequestWindow.cpp
     )
