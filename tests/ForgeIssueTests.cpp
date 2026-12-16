@@ -170,8 +170,8 @@ TEST_CASE("an issue branch starts from the remote default branch") {
     const ForgeTarget target{ForgeKind::Gitea, *ParseRemoteUrl(L"https://g/o/r.git"),
                              L"origin"};
 
-    const GitResult<std::wstring> made = CreateIssueBranch(target, L"7-docs", repo.Path(),
-                                                           nullptr);
+    const GitResult<std::wstring> made = CreateIssueBranch(&target, L"7-docs",
+                                                           repo.Path(), nullptr);
     REQUIRE(made);
     CHECK(*made == L"7-docs");
     CHECK(repo.Output({L"symbolic-ref", L"--short", L"HEAD"}) == L"7-docs");
@@ -180,10 +180,18 @@ TEST_CASE("an issue branch starts from the remote default branch") {
     CHECK(repo.Output({L"rev-parse", L"--abbrev-ref", L"7-docs@{upstream}"}).empty());
 
     repo.Git({L"switch", L"-q", L"main"});
-    REQUIRE(CreateIssueBranch(target, L"7-docs", repo.Path(), nullptr));
+    REQUIRE(CreateIssueBranch(&target, L"7-docs", repo.Path(), nullptr));
     CHECK(repo.Output({L"symbolic-ref", L"--short", L"HEAD"}) == L"7-docs");
-    CHECK_FALSE(CreateIssueBranch(target, L"bad..name", repo.Path(), nullptr));
-    CHECK_FALSE(CreateIssueBranch(target, L"-x", repo.Path(), nullptr));
+    CHECK_FALSE(CreateIssueBranch(&target, L"bad..name", repo.Path(), nullptr));
+    CHECK_FALSE(CreateIssueBranch(&target, L"-x", repo.Path(), nullptr));
+
+    repo.Git({L"switch", L"-q", L"main"});
+    repo.Git({L"remote", L"add", L"origin", L"https://g/o/r.git"});
+    const GitResult<std::wstring> plain = CreateIssueBranch(nullptr, L"8-plain",
+                                                            repo.Path(), nullptr);
+    REQUIRE(plain);
+    CHECK(repo.Output({L"rev-parse", L"HEAD"}) ==
+          repo.Output({L"rev-parse", L"origin/main"}));
 }
 
 TEST_CASE("an issue goes through its whole life on a live gitea server" *

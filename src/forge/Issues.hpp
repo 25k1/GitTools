@@ -116,7 +116,7 @@ struct IssueRef {
                                       const IssueEdit& edit, const IssueFields& fields,
                                       ProcessCanceller* cancel);
 
-[[nodiscard]] GitResult<std::wstring> CreateIssueBranch(const ForgeTarget&  target,
+[[nodiscard]] GitResult<std::wstring> CreateIssueBranch(const ForgeTarget*  target,
                                                         const std::wstring& name,
                                                         const std::wstring& cwd,
                                                         ProcessCanceller*   cancel);

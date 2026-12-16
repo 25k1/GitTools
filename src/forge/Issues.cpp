@@ -340,7 +340,7 @@ GitResult<> UpdateIssue(const ForgeClient& client, std::int64_t number,
                                   IssueLabelsBody(edit.labels, fields, kind), cancel));
 }
 
-GitResult<std::wstring> CreateIssueBranch(const ForgeTarget&  target,
+GitResult<std::wstring> CreateIssueBranch(const ForgeTarget*  target,
                                           const std::wstring& name,
                                           const std::wstring& cwd,
                                           ProcessCanceller*   cancel) {
@@ -357,12 +357,19 @@ GitResult<std::wstring> CreateIssueBranch(const ForgeTarget&  target,
         return name;
     }
     std::wstring start = L"HEAD";
-    if (GitResult<std::wstring> base = DefaultBranch(target, cwd, cancel)) {
-        const std::wstring remote = target.remote + L"/" + *base;
-        if (RunGit({L"rev-parse", L"--verify", L"--quiet", remote + L"^{commit}"}, cwd)
-                .ok()) {
-            start = remote;
+    std::wstring base;
+    if (target) {
+        if (GitResult<std::wstring> found = DefaultBranch(*target, cwd, cancel)) {
+            base = target->remote + L"/" + *found;
         }
+    } else if (const std::wstring remote = PreferredRemote(cwd); !remote.empty()) {
+        base = GitOutput({L"symbolic-ref", L"--quiet", L"--short",
+                          L"refs/remotes/" + remote + L"/HEAD"},
+                         cwd);
+    }
+    if (!base.empty() &&
+        RunGit({L"rev-parse", L"--verify", L"--quiet", base + L"^{commit}"}, cwd).ok()) {
+        start = base;
     }
     if (GitResult<> r = Checked(
             L"git switch", RunGit({L"switch", L"--no-track", L"-c", name, start}, cwd));
