@@ -16,9 +16,10 @@ enum class Sound {
     CheckFailed,
     ChecksPassed,
     ChecksFailed,
+    ReviewThread,
 };
 
-inline constexpr size_t kSoundCount = 7;
+inline constexpr size_t kSoundCount = 8;
 
 std::string_view SoundBytes(Sound sound);
 

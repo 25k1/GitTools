@@ -37,6 +37,11 @@ constexpr Note kChecksFailed[] = {
     {277.2f, 170, 340, 0.34f},
 };
 
+constexpr Note kReviewThread[] = {
+    {740.0f, 0,  50, 0.30f},
+    {987.8f, 55, 70, 0.30f},
+};
+
 std::span<const Note> NotesOf(Sound sound) {
     switch (sound) {
         case Sound::CheckPassed:  return kCheckPassed;
@@ -44,6 +49,7 @@ std::span<const Note> NotesOf(Sound sound) {
         case Sound::CheckFailed:  return kCheckFailed;
         case Sound::ChecksPassed: return kChecksPassed;
         case Sound::ChecksFailed: return kChecksFailed;
+        case Sound::ReviewThread: return kReviewThread;
         default:                  return {};
     }
 }
