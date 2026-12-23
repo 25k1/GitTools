@@ -148,7 +148,6 @@ private:
     wxChoice*           show_      = nullptr;
     VirtualList*        list_      = nullptr;
     BackgroundTask      task_{this};
-    BackgroundTask      logOpener_{this};
 };
 
 BranchFrame::BranchFrame(BranchWindowParams params)
@@ -178,7 +177,6 @@ BranchFrame::BranchFrame(BranchWindowParams params)
         ShowPopupMenu(list_, at, AppendGroup(ActionEntries(), CopyEntries()));
     });
     Track(task_);
-    Track(logOpener_);
     Finish(list_);
 }
 
@@ -377,17 +375,7 @@ void BranchFrame::Checkout() {
 void BranchFrame::OpenLog() {
     const RefInfo* r = SelectedRef();
     if (!r) return;
-    std::vector<std::wstring> args = {r->ref};
-    logOpener_.Run([args, repo = params_.repo](ProcessCanceller& cancel) {
-        return StartLog(repo, args, &cancel);
-    }, [this, args, query = L"log " + r->name](LogStart start) {
-        if (!start.log) {
-            ReportError(this, L"Show log failed", start.log.error());
-            return;
-        }
-        ShowLogWindow(params_.repo, query, args, std::move(*start.log),
-                      std::move(start.top));
-    });
+    ShowLogWindow(params_.repo, L"log " + r->name, {r->ref}, LogErrors::Report);
 }
 
 void BranchFrame::RebaseOnto() {

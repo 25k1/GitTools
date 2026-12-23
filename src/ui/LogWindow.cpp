@@ -55,7 +55,6 @@ bool QueryMentions(const std::wstring& query, const std::wstring& name) {
     return false;
 }
 
-constexpr auto    kTopRefreshGap    = std::chrono::seconds(2);
 constexpr int     kStatusWidths[]   = {-3, -1};
 constexpr wchar_t kLoadingSubject[] = L"loading...";
 
@@ -99,7 +98,6 @@ LogFrame::LogFrame(LogWindowParams params)
           params_.repo.root, [this](int token, std::shared_ptr<CommitDetails> details) {
               CallAfter([this, token, details] { OnDetailLoaded(token, details); });
           }) {
-    RefreshBranchLabel();
     UpdateTitle();
     GetStatusBar()->SetFieldsCount(2, kStatusWidths);
     Track(reload_);
@@ -144,24 +142,8 @@ LogFrame::LogFrame(LogWindowParams params)
             AppendGroup(AppendGroup(CommitEntries(), RebaseEntries()), TopEntries()));
     });
     loadTimer_.Bind(wxEVT_TIMER, [this](wxTimerEvent&) { ReloadSelectedCommit(); });
-    Bind(wxEVT_ACTIVATE, [this](wxActivateEvent& event) {
-        event.Skip();
-        if (event.GetActive() && topLoaded_ &&
-            std::chrono::steady_clock::now() - topRequested_ >= kTopRefreshGap) {
-            ReloadTop();
-        }
-    });
 
-    if (params_.loader) AttachLoader();
-    if (params_.top) {
-        topRequested_ = std::chrono::steady_clock::now();
-        TopState top  = std::move(*params_.top);
-        params_.top.reset();
-        ApplyTop(std::move(top));
-    }
-    if (top_.ShowsWork() || CommitCount() > 0)
-        commits_->SelectOnly(top_.ShowsWork() ? 0 : CommitRow(0));
-    if (!topLoaded_) ReloadTop();
+    StartInitialLoad();
     Finish(commits_);
 }
 
@@ -208,6 +190,7 @@ std::vector<MenuSection> LogFrame::Menus() {
 }
 
 std::wstring LogFrame::StatusText() const {
+    if (!loaded_) return L"Loading...";
     if (finder_.Running()) return L"Searching...";
     return loadPending_ ? std::wstring(L"git show - running") : ToolFrame::StatusText();
 }
@@ -307,10 +290,6 @@ const std::wstring* LogFrame::LoadedMessage(const Commit& c) const {
 std::wstring LogFrame::KnownMessage(const Commit& c) const {
     const std::wstring* loaded = LoadedMessage(c);
     return loaded ? *loaded : c.subject;
-}
-
-void LogFrame::RefreshBranchLabel() {
-    branchLabel_ = QueryBranchLabel(params_.logArgs, params_.repo.cwd);
 }
 
 void LogFrame::UpdateTitle() {
@@ -623,7 +602,7 @@ void LogFrame::EditFilter() {
 }
 
 void LogFrame::ApplyFilter(LogFilter filter) {
-    if (filter != filter_) StartReload(std::move(filter), false);
+    if (loaded_ && filter != filter_) StartReload(std::move(filter), false);
 }
 
 std::optional<ChangesDiff> LogFrame::DiffOfChanges(
@@ -706,28 +685,51 @@ MenuEntries LogFrame::CommitEntries() {
 }
 
 void LogFrame::Reload() {
+    if (!loaded_) return;
     StartReload(filter_, true);
     ReloadTop();
 }
 
-LogStart StartLog(const RepoContext& repo, const std::vector<std::wstring>& logArgs,
-                  ProcessCanceller* cancel) {
-    TopState              top;
-    std::thread           topThread([&] {
+void LogFrame::StartInitialLoad() {
+    reload_.Run([repo = params_.repo, args = params_.logArgs](ProcessCanceller& cancel) {
+        InitialLoad      load;
         ProcessCanceller topCancel;
-        top = LoadTopState(repo, logArgs, topCancel);
-    });
-    GitResult<CommitList> log = StartCommitLog(logArgs, repo.cwd, kCommitPage, cancel);
-    topThread.join();
-    return {std::move(log), std::move(top)};
+        std::thread      topThread([&] {
+            load.top    = LoadTopState(repo, args, topCancel);
+            load.branch = QueryBranchLabel(args, repo.cwd);
+        });
+        load.log = StartCommitLog(args, repo.cwd, kCommitPage, &cancel);
+        if (cancel.Cancelled()) topCancel.Cancel();
+        topThread.join();
+        return load;
+    }, [this](InitialLoad load) { FinishInitialLoad(std::move(load)); });
 }
 
-int ShowLogWindow(const RepoContext& repo, std::wstring query,
-                  std::vector<std::wstring> logArgs, CommitList log, TopState top) {
-    (new LogFrame({repo, std::move(query), std::move(logArgs), std::move(log.loader),
-                   std::move(top)}))
+void LogFrame::FinishInitialLoad(InitialLoad load) {
+    if (!load.log) {
+        if (params_.errors == LogErrors::Report)
+            ReportError(this, L"Log failed", load.log.error());
+        Close();
+        return;
+    }
+    if (load.log->count == 0) {
+        Close();
+        return;
+    }
+    loaded_      = true;
+    branchLabel_ = std::move(load.branch);
+    UpdateTitle();
+    RefreshStatus();
+    params_.loader = std::move(load.log->loader);
+    AttachLoader();
+    ApplyTop(std::move(load.top));
+    commits_->SelectOnly(top_.ShowsWork() ? 0 : CommitRow(0));
+}
+
+void ShowLogWindow(const RepoContext& repo, std::wstring query,
+                   std::vector<std::wstring> logArgs, LogErrors errors) {
+    (new LogFrame({repo, std::move(query), std::move(logArgs), nullptr, errors}))
         ->Present();
-    return 0;
 }
 
 }

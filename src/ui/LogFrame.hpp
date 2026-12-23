@@ -11,6 +11,7 @@
 #include "ui/FindDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/LogTopRows.hpp"
+#include "ui/LogWindow.hpp"
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
 
@@ -34,7 +35,7 @@ struct LogWindowParams {
     std::wstring                  query;
     std::vector<std::wstring>     logArgs;
     std::shared_ptr<CommitLoader> loader;
-    std::optional<TopState>       top;
+    LogErrors                     errors = LogErrors::Report;
 };
 
 enum class CommitPart { Hash, Message, Author, Email };
@@ -74,7 +75,6 @@ private:
     std::wstring              KnownMessage(const Commit& c) const;
     const std::wstring*       LoadedMessage(const Commit& c) const;
 
-    void RefreshBranchLabel();
     void UpdateTitle();
     void ShowCommitMessage();
     void ApplyCommitDetails(CommitDetails&& details);
@@ -107,6 +107,14 @@ private:
         long         index = -1;
     };
 
+    struct InitialLoad {
+        GitResult<CommitList> log;
+        TopState              top;
+        std::wstring          branch;
+    };
+
+    void StartInitialLoad();
+    void FinishInitialLoad(InitialLoad load);
     void StartReload(LogFilter filter, bool refreshBranch);
     void FinishReload(Reloaded r, const LogFilter& filter, const Kept& kept);
 
@@ -150,35 +158,35 @@ private:
     MenuEntries                CommitEntries();
     void                       Reload();
 
-    LogWindowParams                       params_;
-    std::unique_ptr<CommitStatsLoader>    stats_;
-    mutable long                          statsBlankRow_ = -1;
-    VirtualList*                          commits_       = nullptr;
-    wxTextCtrl*                           message_       = nullptr;
-    ChangeList*                           changes_       = nullptr;
-    std::wstring                          messageShown_;
-    size_t                                shown_ = 0;
-    CommitDetails                         detail_;
-    CommitStat                            detailStat_;
-    wxTimer                               loadTimer_;
-    int                                   debounceMs_  = DebounceMs();
-    bool                                  loadPending_ = false;
-    LogFilter                             filter_;
-    std::wstring                          branchLabel_;
-    mutable RowCache<Commit>              rows_{kCachedRows};
-    CommitDetailsLoader                   detailLoader_;
-    BackgroundTask                        reload_{this};
-    BackgroundTask                        copier_{this};
-    FindParams                            find_;
-    BackgroundTask                        finder_{this};
-    TopRows                               top_;
-    bool                                  topLoaded_ = false;
-    bool                                  workShown_ = false;
-    std::vector<StatusEntry>              shownEntries_;
-    std::wstring                          selectionKey_;
-    std::chrono::steady_clock::time_point topRequested_;
-    BackgroundTask                        topLoader_{this};
-    BackgroundTask                        workTask_{this};
+    LogWindowParams                    params_;
+    std::unique_ptr<CommitStatsLoader> stats_;
+    mutable long                       statsBlankRow_ = -1;
+    VirtualList*                       commits_       = nullptr;
+    wxTextCtrl*                        message_       = nullptr;
+    ChangeList*                        changes_       = nullptr;
+    std::wstring                       messageShown_;
+    size_t                             shown_ = 0;
+    CommitDetails                      detail_;
+    CommitStat                         detailStat_;
+    wxTimer                            loadTimer_;
+    int                                debounceMs_  = DebounceMs();
+    bool                               loadPending_ = false;
+    LogFilter                          filter_;
+    std::wstring                       branchLabel_;
+    mutable RowCache<Commit>           rows_{kCachedRows};
+    CommitDetailsLoader                detailLoader_;
+    BackgroundTask                     reload_{this};
+    BackgroundTask                     copier_{this};
+    FindParams                         find_;
+    BackgroundTask                     finder_{this};
+    TopRows                            top_;
+    bool                               loaded_    = false;
+    bool                               topLoaded_ = false;
+    bool                               workShown_ = false;
+    std::vector<StatusEntry>           shownEntries_;
+    std::wstring                       selectionKey_;
+    BackgroundTask                     topLoader_{this};
+    BackgroundTask                     workTask_{this};
 };
 
 }
