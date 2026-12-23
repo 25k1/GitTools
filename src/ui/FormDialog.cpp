@@ -94,6 +94,20 @@ bool FormDialog::Run(wxWindow* focus) {
     return ShowModal() == wxID_OK;
 }
 
+bool FormDialog::Run(wxTextCtrl* field) {
+    if (!field->IsMultiLine()) FocusAndSelect(field);
+    wxWindow* focus = field;
+    return Run(focus);
+}
+
+void FormDialog::FocusAndSelect(wxTextCtrl* field) {
+    field->SetFocus();
+    CallAfter([field] {
+        field->SetFocus();
+        field->SelectAll();
+    });
+}
+
 std::optional<std::wstring> AskMessage(wxWindow* owner, const std::wstring& title,
                                        const wchar_t*      label,
                                        const std::wstring& initial) {
@@ -133,13 +147,11 @@ std::optional<std::wstring> AskText(wxWindow* owner, const wchar_t* title,
         return new wxTextCtrl(parent, wxID_ANY, initial);
     });
     edit->SetMinSize(wxSize(dialog.FromDIP(260), -1));
-    edit->SelectAll();
     dialog.CheckBeforeOk([&] {
         const std::wstring error = problem(edit->GetValue().ToStdWstring());
         if (error.empty()) return true;
         ShowError(&dialog, title, error);
-        edit->SetFocus();
-        edit->SelectAll();
+        dialog.FocusAndSelect(edit);
         return false;
     });
     if (!dialog.Run(edit)) return std::nullopt;

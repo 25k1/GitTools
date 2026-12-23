@@ -125,7 +125,6 @@ bool ShowOptionsDialog(wxWindow* owner) {
 
     editor->SetMinSize(wxSize(dialog.FromDIP(420), -1));
     editorHelp->Wrap(dialog.FromDIP(420));
-    editor->SelectAll();
 
     if (!dialog.Run(editor)) return false;
 

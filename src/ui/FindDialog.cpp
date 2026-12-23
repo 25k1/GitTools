@@ -34,7 +34,6 @@ bool ShowFindDialog(wxWindow* owner, FindParams& params) {
     checks->Add(wrapAround);
     dialog.Add(checks);
     what->SetMinSize(wxSize(dialog.FromDIP(320), -1));
-    what->SelectAll();
 
     if (!dialog.Run(what)) return false;
 
