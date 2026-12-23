@@ -92,6 +92,27 @@ TEST_CASE("edited messages become amend steps after their group") {
     CHECK(GroupMessage(items, 0) == L"one");
 }
 
+TEST_CASE("squashed messages follow git's autosquash rules") {
+    CHECK(SquashMessage(L"Add feature\n", L"More work") == L"Add feature\n\nMore work");
+    CHECK(SquashMessage(L"Add feature", L"fixup! Add feature") == L"Add feature");
+    CHECK(SquashMessage(L"Add feature", L"fixup! Add feature\n\nignored") ==
+          L"Add feature");
+    CHECK(SquashMessage(L"Add feature", L"squash! Add feature") == L"Add feature");
+    CHECK(SquashMessage(L"Add feature", L"squash! Add feature\n\n\nDetails\n") ==
+          L"Add feature\n\nDetails");
+    CHECK(SquashMessage(L"Add feature", L"amend! Add feature") == L"Add feature");
+    CHECK(SquashMessage(L"Add feature", L"amend! Add feature\n\nAdd the feature") ==
+          L"Add the feature");
+    CHECK(SquashMessage(L"", L"Only") == L"Only");
+
+    std::vector<TodoItem> items = {
+        Item(TodoAction::Pick, L"a", L"one"),
+        Item(TodoAction::Squash, L"b", L"fixup! one"),
+        Item(TodoAction::Squash, L"c", L"two"),
+    };
+    CHECK(GroupMessage(items, 0) == L"one\n\ntwo");
+}
+
 TEST_CASE("an interactive rebase runs the edited list without stopping") {
     const TempRepo repo("gittools-tests-rebase");
     for (const wchar_t* subject : {L"c1", L"c2", L"c3", L"c4", L"c5"}) {
@@ -233,6 +254,13 @@ TEST_CASE("one-shot rewrites reword, squash, drop and fix up a commit") {
     plan = PlanRewrite(RewriteKind::Reword, sha(L"HEAD~1"), CaptureEditor, repo.Path());
     REQUIRE(plan);
     CHECK(plan->options.root);
+
+    repo.Write("c1.txt", "fixed again\n");
+    repo.Git({L"add", L"c1.txt"});
+    repo.Git({L"commit", L"-q", L"--fixup=HEAD"});
+    plan = PlanRewrite(RewriteKind::Squash, sha(L"HEAD"), CaptureEditor, repo.Path());
+    REQUIRE(plan);
+    CHECK(plan->message == L"c2 and c3");
 }
 
 TEST_CASE("rewrites refuse commits off the branch and histories with merges") {

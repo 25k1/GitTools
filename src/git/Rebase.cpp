@@ -76,6 +76,14 @@ std::wstring TodoLine(const TodoItem& item) {
     return item.raw;
 }
 
+std::wstring_view MessageBody(std::wstring_view message) {
+    const size_t end = message.find(L'\n');
+    if (end == std::wstring_view::npos) return {};
+    message.remove_prefix(end + 1);
+    const size_t start = message.find_first_not_of(L"\r\n");
+    return start == std::wstring_view::npos ? std::wstring_view() : message.substr(start);
+}
+
 std::wstring Describe(const TodoItem& item) {
     return item.sha + (item.subject.empty() ? L"" : L" " + item.subject);
 }
@@ -157,6 +165,18 @@ std::wstring CheckTodo(const std::vector<TodoItem>& items) {
     return {};
 }
 
+std::wstring SquashMessage(std::wstring_view target, std::wstring_view squashed) {
+    const std::wstring message = TrimRight(target);
+    const std::wstring body    = TrimRight(MessageBody(squashed));
+    if (squashed.starts_with(L"fixup! ")) return message;
+    if (squashed.starts_with(L"amend! ")) return body.empty() ? message : body;
+    const std::wstring part = squashed.starts_with(L"squash! ") ? body
+                                                                : TrimRight(squashed);
+    if (part.empty()) return message;
+    if (message.empty()) return part;
+    return message + L"\n\n" + part;
+}
+
 std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head) {
     if (head >= items.size()) return {};
     const TodoItem& h       = items[head];
@@ -164,11 +184,8 @@ std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head) {
         std::wstring_view(h.action == TodoAction::Reword ? h.message : h.original));
     const size_t end = GroupEnd(items, head);
     for (size_t i = head + 1; i < end; ++i) {
-        if (items[i].action != TodoAction::Squash) continue;
-        const std::wstring part = TrimRight(std::wstring_view(items[i].message));
-        if (part.empty()) continue;
-        if (!message.empty()) message += L"\n\n";
-        message += part;
+        if (items[i].action == TodoAction::Squash)
+            message = SquashMessage(message, items[i].message);
     }
     return message;
 }
@@ -387,9 +404,8 @@ GitResult<RewritePlan> PlanRewrite(RewriteKind kind, const std::wstring& sha,
             return std::unexpected(
                 GitError{L"The parent commit is not in the rebase list."});
         }
-        plan.message = TrimRight(
-                           std::wstring_view(plan.items[plan.target - 1].original)) +
-                       L"\n\n" + TrimRight(std::wstring_view(item->original));
+        plan.message = SquashMessage(plan.items[plan.target - 1].original,
+                                     item->original);
     } else {
         plan.message = TrimRight(std::wstring_view(item->original));
     }
