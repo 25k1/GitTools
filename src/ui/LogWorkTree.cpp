@@ -130,7 +130,6 @@ MenuEntries LogFrame::RebaseEntries() {
 
 void LogFrame::ReloadTop() {
     if (params_.repo.workTree.empty()) return;
-    topRequested_ = std::chrono::steady_clock::now();
     topLoader_.Run(
         [repo = params_.repo, args = params_.logArgs](ProcessCanceller& cancel) {
         return LoadTopState(repo, args, cancel);

@@ -13,15 +13,8 @@ int OpenLogWindow(const wchar_t* title, std::wstring query,
         const std::optional<RepoContext> repo = OpenRepoOrReport(title);
         if (!repo) return 1;
 
-        LogStart start = StartLog(*repo, logArgs);
-        if (!start.log) {
-            if (errors == LogErrors::Ignore) return 0;
-            ReportError(nullptr, title, start.log.error());
-            return 1;
-        }
-        if (start.log->count == 0) return 0;
-        return ShowLogWindow(*repo, std::move(query), std::move(logArgs),
-                             std::move(*start.log), std::move(start.top));
+        ShowLogWindow(*repo, std::move(query), std::move(logArgs), errors);
+        return 0;
     });
 }
 

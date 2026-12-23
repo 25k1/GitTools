@@ -1,14 +1,11 @@
 #pragma once
 
+#include "ui/LogWindow.hpp"
+
 #include <string>
 #include <vector>
 
 namespace git_tools {
-
-enum class LogErrors {
-    Report,
-    Ignore,
-};
 
 int OpenLogWindow(const wchar_t* title, std::wstring query,
                   std::vector<std::wstring> logArgs, LogErrors errors);
