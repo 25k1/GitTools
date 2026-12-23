@@ -131,6 +131,31 @@ TEST_CASE("working tree status, staging and selective commits") {
     CHECK(status->entries.empty());
 }
 
+TEST_CASE("reading status and diffs leaves the index file untouched") {
+    const TempRepo repo("gittools-tests-nolock");
+    repo.Write("a.txt", "one\n");
+    repo.Write("b.txt", "one\n");
+    repo.Git({L"add", L"."});
+    repo.Git({L"commit", L"-q", L"-m", L"base"});
+    repo.Write("a.txt", "two\n");
+    const std::filesystem::path b = std::filesystem::path(repo.Path()) / "b.txt";
+    std::filesystem::last_write_time(
+        b, std::filesystem::last_write_time(b) + std::chrono::hours(1));
+    const std::string index = repo.Read(".git/index");
+
+    const GitResult<WorkTreeStatus> status = LoadStatus(repo.Path());
+    REQUIRE(status);
+    REQUIRE(status->entries.size() == 1);
+    CHECK(status->entries[0].insertions.value == 1);
+    const GitResult<std::wstring> diff = LoadWorkTreeDiff(status->entries, true,
+                                                          repo.Path());
+    REQUIRE(diff);
+    CHECK(diff->find(L"+two") != std::wstring::npos);
+    CHECK(diff->find(L"b.txt") == std::wstring::npos);
+    REQUIRE(LoadConflictDiff({L"a.txt", L"b.txt"}, repo.Path()));
+    CHECK(repo.Read(".git/index") == index);
+}
+
 TEST_CASE("stashes can be pushed, listed, applied and dropped") {
     const TempRepo repo("gittools-tests-stash");
     repo.Write("a.txt", "one\n");

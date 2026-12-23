@@ -190,7 +190,9 @@ FileChange ToFileChange(const StatusEntry& e) {
 
 GitResult<WorkTreeStatus> LoadStatus(const std::wstring& cwd, ProcessCanceller* cancel) {
     const ProcessResult r = RunGit(
-        {L"status", L"--porcelain=v2", L"-z", L"--branch", L"--untracked-files=all"}, cwd,
+        {L"--no-optional-locks", L"status", L"--porcelain=v2", L"-z", L"--branch",
+         L"--untracked-files=all"},
+        cwd,
         StdioMode::Capture, cancel);
     if (GitResult<> checked = Checked(L"git status", r); !checked) {
         return std::unexpected(checked.error());
@@ -199,8 +201,8 @@ GitResult<WorkTreeStatus> LoadStatus(const std::wstring& cwd, ProcessCanceller* 
     if (status.entries.empty()) return status;
 
     const ProcessResult numstat = RunGit(
-        {L"diff", status.headSha.empty() ? kEmptyTree : L"HEAD", L"--numstat", L"-z",
-         L"--no-renames", L"--no-ext-diff"},
+        {L"diff-index", L"--numstat", L"-z", L"--no-renames",
+         status.headSha.empty() ? kEmptyTree : L"HEAD"},
         cwd, StdioMode::Capture, cancel);
     if (numstat.ok()) ApplyNumstat(status.entries, numstat.stdoutText);
     return status;
@@ -370,7 +372,7 @@ GitResult<std::wstring> LoadWorkTreeDiff(const std::vector<StatusEntry>& entries
     std::string text;
     if (!tracked.empty()) {
         const ProcessResult r = RunGit(
-            Concat({L"--literal-pathspecs", L"diff", L"--no-color", L"--no-ext-diff",
+            Concat({L"--literal-pathspecs", L"diff-index", L"-p", L"-M", L"--no-color",
                     hasHead ? L"HEAD" : kEmptyTree, L"--"},
                    tracked),
             cwd, StdioMode::Capture, cancel);
@@ -395,8 +397,7 @@ GitResult<std::wstring> LoadConflictDiff(const std::vector<std::wstring>& paths,
                                          const std::wstring&              cwd,
                                          ProcessCanceller*                cancel) {
     const ProcessResult r = RunGit(
-        Concat({L"--literal-pathspecs", L"diff", L"--no-color", L"--no-ext-diff", L"--"},
-               paths),
+        Concat({L"--literal-pathspecs", L"diff-files", L"-p", L"--no-color", L"--"}, paths),
         cwd, StdioMode::Capture, cancel);
     return Checked(L"git diff", r).transform([&] { return Wide(r.stdoutText); });
 }
