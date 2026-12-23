@@ -13,15 +13,15 @@ int OpenLogWindow(const wchar_t* title, std::wstring query,
         const std::optional<RepoContext> repo = OpenRepoOrReport(title);
         if (!repo) return 1;
 
-        GitResult<CommitList> log = StartCommitLog(logArgs, repo->cwd);
-        if (!log) {
+        LogStart start = StartLog(*repo, logArgs);
+        if (!start.log) {
             if (errors == LogErrors::Ignore) return 0;
-            ReportError(nullptr, title, log.error());
+            ReportError(nullptr, title, start.log.error());
             return 1;
         }
-        if (log->count == 0) return 0;
+        if (start.log->count == 0) return 0;
         return ShowLogWindow(*repo, std::move(query), std::move(logArgs),
-                             std::move(*log));
+                             std::move(*start.log), std::move(start.top));
     });
 }
 
