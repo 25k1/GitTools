@@ -113,6 +113,27 @@ TEST_CASE("squashed messages follow git's autosquash rules") {
     CHECK(GroupMessage(items, 0) == L"one\n\ntwo");
 }
 
+TEST_CASE("groups with squashes take the combined message the user confirmed") {
+    std::vector<TodoItem> items = {
+        Item(TodoAction::Pick, L"a", L"one"),   Item(TodoAction::Squash, L"b", L"two"),
+        Item(TodoAction::Pick, L"c", L"three"), Item(TodoAction::Fixup, L"d", L"four"),
+        Item(TodoAction::Edit, L"e", L"five"),  Item(TodoAction::Squash, L"f", L"six"),
+    };
+    CHECK(SquashHeads(items) == std::vector<size_t>{0, 4});
+    items[0].combined = L"one and two\n";
+    CHECK(GroupMessage(items, 0) == L"one and two");
+    CHECK(GroupMessage(items, 4) == L"five\n\nsix");
+    std::vector<std::wstring> stored;
+    const std::wstring        todo = FormatTodo(items, [&](const std::wstring& message) {
+        stored.push_back(message);
+        return L"m";
+    });
+    CHECK(todo == L"pick a one\nfixup b two\nexec git commit --amend --allow-empty -q -F "
+                  L"'m' && rm -f 'm'\npick c three\nfixup d four\nedit e five\nfixup f "
+                  L"six\nexec git commit --amend --allow-empty -q -F 'm' && rm -f 'm'\n");
+    CHECK(stored == std::vector<std::wstring>{L"one and two", L"five\n\nsix"});
+}
+
 TEST_CASE("an interactive rebase runs the edited list without stopping") {
     const TempRepo repo("gittools-tests-rebase");
     for (const wchar_t* subject : {L"c1", L"c2", L"c3", L"c4", L"c5"}) {
