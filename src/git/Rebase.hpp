@@ -30,6 +30,8 @@ struct TodoItem {
 
 [[nodiscard]] std::vector<TodoItem> ParseTodo(std::wstring_view text);
 [[nodiscard]] std::wstring          CheckTodo(const std::vector<TodoItem>& items);
+[[nodiscard]] std::wstring SquashMessage(std::wstring_view target,
+                                         std::wstring_view squashed);
 [[nodiscard]] std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head);
 
 using MessageStore = std::function<std::wstring(const std::wstring& message)>;
