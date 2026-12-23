@@ -83,7 +83,6 @@ bool ShowFilterDialog(wxWindow* owner, LogFilter& filter) {
         return false;
     });
 
-    message->SelectAll();
     if (!dialog.Run(message)) return false;
     filter = {Trim(message->GetValue().ToStdWstring()),
               Trim(author->GetValue().ToStdWstring()), since.Value(), until.Value()};

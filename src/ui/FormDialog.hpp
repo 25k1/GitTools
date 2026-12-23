@@ -12,6 +12,7 @@ class wxCheckBox;
 class wxFlexGridSizer;
 class wxSizer;
 class wxStaticText;
+class wxTextCtrl;
 
 namespace git_tools {
 
@@ -43,6 +44,9 @@ public:
     void AcceptOnCtrlEnter();
 
     [[nodiscard]] bool Run(wxWindow* focus);
+    [[nodiscard]] bool Run(wxTextCtrl* field);
+
+    void FocusAndSelect(wxTextCtrl* field);
 
 private:
     wxFlexGridSizer* Grid();
