@@ -189,11 +189,9 @@ FileChange ToFileChange(const StatusEntry& e) {
 }
 
 GitResult<WorkTreeStatus> LoadStatus(const std::wstring& cwd, ProcessCanceller* cancel) {
-    const ProcessResult r = RunGit(
-        {L"--no-optional-locks", L"status", L"--porcelain=v2", L"-z", L"--branch",
-         L"--untracked-files=all"},
-        cwd,
-        StdioMode::Capture, cancel);
+    const ProcessResult r = RunGit({L"--no-optional-locks", L"status", L"--porcelain=v2",
+                                    L"-z", L"--branch", L"--untracked-files=all"},
+                                   cwd, StdioMode::Capture, cancel);
     if (GitResult<> checked = Checked(L"git status", r); !checked) {
         return std::unexpected(checked.error());
     }
@@ -397,7 +395,8 @@ GitResult<std::wstring> LoadConflictDiff(const std::vector<std::wstring>& paths,
                                          const std::wstring&              cwd,
                                          ProcessCanceller*                cancel) {
     const ProcessResult r = RunGit(
-        Concat({L"--literal-pathspecs", L"diff-files", L"-p", L"--no-color", L"--"}, paths),
+        Concat({L"--literal-pathspecs", L"diff-files", L"-p", L"--no-color", L"--"},
+               paths),
         cwd, StdioMode::Capture, cancel);
     return Checked(L"git diff", r).transform([&] { return Wide(r.stdoutText); });
 }
