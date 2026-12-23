@@ -108,7 +108,7 @@ std::optional<TodoAction> ActionFromLetter(wchar_t letter) {
 }
 
 bool TakesMessage(TodoAction action) {
-    return action == TodoAction::Reword || action == TodoAction::Squash;
+    return action == TodoAction::Reword;
 }
 
 std::vector<TodoItem> ParseTodo(std::wstring_view text) {
@@ -179,8 +179,9 @@ std::wstring SquashMessage(std::wstring_view target, std::wstring_view squashed)
 
 std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head) {
     if (head >= items.size()) return {};
-    const TodoItem& h       = items[head];
-    std::wstring    message = TrimRight(
+    const TodoItem& h = items[head];
+    if (h.combined) return TrimRight(std::wstring_view(*h.combined));
+    std::wstring message = TrimRight(
         std::wstring_view(h.action == TodoAction::Reword ? h.message : h.original));
     const size_t end = GroupEnd(items, head);
     for (size_t i = head + 1; i < end; ++i) {
@@ -188,6 +189,21 @@ std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head) {
             message = SquashMessage(message, items[i].message);
     }
     return message;
+}
+
+std::vector<size_t> SquashHeads(const std::vector<TodoItem>& items) {
+    std::vector<size_t> heads;
+    for (size_t i = 0; i < items.size(); ++i) {
+        if (!IsHead(items[i].action)) continue;
+        const size_t end = GroupEnd(items, i);
+        for (size_t j = i + 1; j < end; ++j) {
+            if (items[j].action == TodoAction::Squash) {
+                heads.push_back(i);
+                break;
+            }
+        }
+    }
+    return heads;
 }
 
 std::wstring FormatTodo(const std::vector<TodoItem>& items, const MessageStore& store) {

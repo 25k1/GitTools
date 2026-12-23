@@ -12,6 +12,7 @@
 #include "ui/Columns.hpp"
 #include "ui/ConflictWindow.hpp"
 #include "ui/DiffWindow.hpp"
+#include "ui/FormDialog.hpp"
 #include "ui/ListView.hpp"
 #include "ui/ToolFrame.hpp"
 #include "ui/Widgets.hpp"
@@ -93,9 +94,10 @@ private:
     void ToggleLetterNavigation();
     void OnListKey(wxKeyEvent& event);
 
-    void Accept();
-    void FinishStart(Started started);
-    void WriteTodoFile(const std::wstring& text);
+    void                                 Accept();
+    std::optional<std::vector<TodoItem>> AskSquashMessages();
+    void                                 FinishStart(Started started);
+    void                                 WriteTodoFile(const std::wstring& text);
 
     RebaseWindowParams    params_;
     std::vector<TodoItem> items_;
@@ -354,7 +356,7 @@ void RebaseFrame::UpdatePosition() {
     std::wstring text = L"step " + std::to_wstring(row + 1) + L" of " +
                         std::to_wstring(items_.size());
     if (items_[static_cast<size_t>(row)].action == TodoAction::Squash) {
-        text += L", message is added to the commit above";
+        text += L", combined with the commit above";
     }
     SetStatusText(text, 1);
 }
@@ -439,8 +441,10 @@ void RebaseFrame::Accept() {
         list_->SetFocus();
         return;
     }
+    std::optional<std::vector<TodoItem>> items = AskSquashMessages();
+    if (!items) return;
     if (EditorMode()) {
-        WriteTodoFile(FormatTodo(items_, TempMessageStore));
+        WriteTodoFile(FormatTodo(*items, TempMessageStore));
         answered_ = true;
         Close();
         return;
@@ -448,7 +452,7 @@ void RebaseFrame::Accept() {
     busy_ = true;
     RefreshStatus();
     task_.Run(
-        [options = CurrentOptions(), items = items_, from = params_.from,
+        [options = CurrentOptions(), items = std::move(*items), from = params_.from,
          cwd    = params_.repo.cwd,
          gitDir = params_.repo.gitDir](ProcessCanceller&) mutable {
         if (!from.empty()) {
@@ -462,6 +466,18 @@ void RebaseFrame::Accept() {
         return Started{std::move(result), LoadOperation(gitDir)};
     },
         [this](Started started) { FinishStart(std::move(started)); });
+}
+
+std::optional<std::vector<TodoItem>> RebaseFrame::AskSquashMessages() {
+    std::vector<TodoItem> items = items_;
+    for (size_t head : SquashHeads(items)) {
+        const std::optional<std::wstring> message = AskMessage(
+            this, L"Squash into " + items[head].sha + L" " + items[head].subject,
+            L"&Message:", GroupMessage(items, head));
+        if (!message) return std::nullopt;
+        items[head].combined = NormalizeLF(*message);
+    }
+    return items;
 }
 
 void RebaseFrame::FinishStart(Started started) {

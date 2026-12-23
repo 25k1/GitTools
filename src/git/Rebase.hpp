@@ -13,13 +13,14 @@ namespace git_tools {
 enum class TodoAction { Pick, Reword, Edit, Squash, Fixup, Drop, Other };
 
 struct TodoItem {
-    TodoAction   action = TodoAction::Pick;
-    std::wstring sha;
-    std::wstring fullSha;
-    std::wstring subject;
-    std::wstring message;
-    std::wstring original;
-    std::wstring raw;
+    TodoAction                  action = TodoAction::Pick;
+    std::wstring                sha;
+    std::wstring                fullSha;
+    std::wstring                subject;
+    std::wstring                message;
+    std::wstring                original;
+    std::wstring                raw;
+    std::optional<std::wstring> combined;
 
     [[nodiscard]] bool IsCommit() const { return action != TodoAction::Other; }
 };
@@ -30,9 +31,10 @@ struct TodoItem {
 
 [[nodiscard]] std::vector<TodoItem> ParseTodo(std::wstring_view text);
 [[nodiscard]] std::wstring          CheckTodo(const std::vector<TodoItem>& items);
-[[nodiscard]] std::wstring SquashMessage(std::wstring_view target,
-                                         std::wstring_view squashed);
+[[nodiscard]] std::wstring          SquashMessage(std::wstring_view target,
+                                                  std::wstring_view squashed);
 [[nodiscard]] std::wstring GroupMessage(const std::vector<TodoItem>& items, size_t head);
+[[nodiscard]] std::vector<size_t> SquashHeads(const std::vector<TodoItem>& items);
 
 using MessageStore = std::function<std::wstring(const std::wstring& message)>;
 
