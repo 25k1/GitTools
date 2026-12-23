@@ -378,14 +378,15 @@ void BranchFrame::OpenLog() {
     const RefInfo* r = SelectedRef();
     if (!r) return;
     std::vector<std::wstring> args = {r->ref};
-    logOpener_.Run([args, cwd = params_.repo.cwd](ProcessCanceller& cancel) {
-        return StartCommitLog(args, cwd, kCommitPage, &cancel);
-    }, [this, args, query = L"log " + r->name](GitResult<CommitList> log) {
-        if (!log) {
-            ReportError(this, L"Show log failed", log.error());
+    logOpener_.Run([args, repo = params_.repo](ProcessCanceller& cancel) {
+        return StartLog(repo, args, &cancel);
+    }, [this, args, query = L"log " + r->name](LogStart start) {
+        if (!start.log) {
+            ReportError(this, L"Show log failed", start.log.error());
             return;
         }
-        ShowLogWindow(params_.repo, query, args, std::move(*log));
+        ShowLogWindow(params_.repo, query, args, std::move(*start.log),
+                      std::move(start.top));
     });
 }
 

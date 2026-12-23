@@ -34,6 +34,7 @@ struct LogWindowParams {
     std::wstring                  query;
     std::vector<std::wstring>     logArgs;
     std::shared_ptr<CommitLoader> loader;
+    std::optional<TopState>       top;
 };
 
 enum class CommitPart { Hash, Message, Author, Email };

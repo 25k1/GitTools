@@ -34,6 +34,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -152,8 +153,15 @@ LogFrame::LogFrame(LogWindowParams params)
     });
 
     if (params_.loader) AttachLoader();
-    if (CommitCount() > 0) commits_->SelectOnly(0);
-    ReloadTop();
+    if (params_.top) {
+        topRequested_ = std::chrono::steady_clock::now();
+        TopState top  = std::move(*params_.top);
+        params_.top.reset();
+        ApplyTop(std::move(top));
+    }
+    if (top_.ShowsWork() || CommitCount() > 0)
+        commits_->SelectOnly(top_.ShowsWork() ? 0 : CommitRow(0));
+    if (!topLoaded_) ReloadTop();
     Finish(commits_);
 }
 
@@ -702,9 +710,22 @@ void LogFrame::Reload() {
     ReloadTop();
 }
 
+LogStart StartLog(const RepoContext& repo, const std::vector<std::wstring>& logArgs,
+                  ProcessCanceller* cancel) {
+    TopState              top;
+    std::thread           topThread([&] {
+        ProcessCanceller topCancel;
+        top = LoadTopState(repo, logArgs, topCancel);
+    });
+    GitResult<CommitList> log = StartCommitLog(logArgs, repo.cwd, kCommitPage, cancel);
+    topThread.join();
+    return {std::move(log), std::move(top)};
+}
+
 int ShowLogWindow(const RepoContext& repo, std::wstring query,
-                  std::vector<std::wstring> logArgs, CommitList log) {
-    (new LogFrame({repo, std::move(query), std::move(logArgs), std::move(log.loader)}))
+                  std::vector<std::wstring> logArgs, CommitList log, TopState top) {
+    (new LogFrame({repo, std::move(query), std::move(logArgs), std::move(log.loader),
+                   std::move(top)}))
         ->Present();
     return 0;
 }
