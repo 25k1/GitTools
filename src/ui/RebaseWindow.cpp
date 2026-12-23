@@ -99,6 +99,7 @@ private:
 
     RebaseWindowParams    params_;
     std::vector<TodoItem> items_;
+    bool                  loaded_     = false;
     bool                  modified_   = false;
     bool                  busy_       = false;
     bool                  answered_   = false;
@@ -307,8 +308,10 @@ void RebaseFrame::ShowItems(GitResult<std::vector<TodoItem>> items) {
     RefreshStatus();
     if (!items) {
         ReportError(this, L"Rebase", items.error());
+        if (!loaded_) Close();
         return;
     }
+    loaded_   = true;
     items_    = std::move(*items);
     modified_ = false;
     list_->ResetRows(items_.size());
